@@ -115,3 +115,17 @@ class BackupTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(out, "data.json")))
         self.assertIn("devotions", counts)
         json.load(open(os.path.join(out, "data.json")))
+
+
+class EventNoteTests(unittest.TestCase):
+    def test_event_note_after_pipe_stays_in_date_line(self):
+        import parser as P
+        from content import parse_id_date
+        txt = ("Week 4 | Agustus 2026\n30 - 5 September 2026\n______\n"
+               "Minggu, 30 Agustus 2026 | Retreat tim PW - Budi\nTHEME: Judul\nAyat Bacaan: Yoh 3:16\nM1: a\n"
+               "Key Message: kunci\nSegment 1:\nkonteks\nSegment 2:\nfirman\nAplikasi:\n1. satu\n"
+               "M3: Yang saya akan lakukan setelah menerima Firman Kristus ini adalah…\ntes\nM4:\nx\n")
+        day = P.parse_text(txt)["days"][0]
+        self.assertEqual(day["date"], "Minggu, 30 Agustus 2026 | Retreat tim PW")
+        self.assertEqual(day["author"], "Budi")
+        self.assertIsNotNone(parse_id_date(day["date"]))
