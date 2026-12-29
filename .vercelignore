@@ -1,0 +1,10 @@
+data
+.venv
+tests
+scripts
+__pycache__
+*.md
+pa-backup*
+requirements-r2.txt
+input.txt
+.git
