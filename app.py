@@ -555,7 +555,13 @@ def login():
         mode = "contributor"
     if request.method == "POST":
         password = request.form.get("password", "")
+        throttle = login_token()
+        window = (datetime.now(timezone.utc) - timedelta(minutes=LOGIN_WINDOW_MIN)).isoformat()
+        if db.recent_login_failures(throttle, window) >= LOGIN_MAX_FAILURES:
+            flash(f"Too many failed attempts. Try again in {LOGIN_WINDOW_MIN} minutes.")
+            return render_template("login.html", mode=mode), 429
         if mode == "super" and hmac.compare_digest(password, ADMIN_PASSWORD):
+            db.clear_login_failures(throttle)
             clear_contributor_session()
             session["admin"] = True
             return redirect(safe_next_url(request.form.get("next") or request.args.get("next"), url_for("admin")))
@@ -563,13 +569,25 @@ def login():
             email = request.form.get("email", "").strip()
             contributor = db.get_contributor_by_email(email)
             if contributor and check_password_hash(contributor["password_hash"], password):
+                db.clear_login_failures(throttle)
                 session.pop("admin", None)
                 session["contrib_id"] = contributor["id"]
                 session["contrib_role"] = contributor["role"]
                 session["contrib_division"] = contributor["division"]
                 return redirect(safe_next_url(request.form.get("next") or request.args.get("next"), url_for("contrib_dashboard")))
+        db.record_login_failure(throttle, (datetime.now(timezone.utc) - timedelta(days=1)).isoformat())
         flash("Wrong email or password." if mode == "contributor" else "Wrong password.")
     return render_template("login.html", mode=mode)
+
+
+LOGIN_MAX_FAILURES = 10
+LOGIN_WINDOW_MIN = 15
+
+
+def login_token():
+    """Per-client key for throttling logins (salted hash; the raw IP isn't stored)."""
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return "login:" + db.visitor_token(ANALYTICS_SALT, forwarded or request.remote_addr or "")
 
 
 @app.route("/admin/login", methods=["GET", "POST"])

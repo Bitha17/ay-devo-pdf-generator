@@ -427,3 +427,16 @@ class PreviousUseTests(unittest.TestCase):
         got = b.previous_uses(devs, "Yohanes 3:16")
         self.assertEqual([d["slug"] for d, _ in got], ["b"])      # "Yoh" abbreviation is a different book token
         self.assertEqual(b.previous_uses(devs, "nonsense"), [])
+
+
+class LoginThrottleTests(unittest.TestCase):
+    def test_locks_after_repeated_failures_then_clears_on_success(self):
+        db.init_db()
+        ip = {"X-Forwarded-For": f"203.0.113.{abs(hash(db._now_iso())) % 250}"}
+        c = A.app.test_client()
+        for _ in range(A.LOGIN_MAX_FAILURES):
+            self.assertEqual(c.post("/login", data={"mode": "super", "password": "wrong"}, headers=ip).status_code, 200)
+        r = c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"}, headers=ip)
+        self.assertEqual(r.status_code, 429)           # even the right password is refused while locked
+        other = {"X-Forwarded-For": "198.51.100.77"}
+        self.assertEqual(c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"}, headers=other).status_code, 302)

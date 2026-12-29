@@ -185,6 +185,9 @@ def init_db():
         # PDF design templates (see render.py). One 'live' row per division;
         # contributor edits are stored as 'draft' until an admin approves them.
         conn.execute(
+            "CREATE TABLE IF NOT EXISTS login_failures (token TEXT NOT NULL, ts TEXT NOT NULL)"
+        )
+        conn.execute(
             """
             CREATE TABLE IF NOT EXISTS theme_calendar (
                 division    TEXT NOT NULL,
@@ -652,6 +655,24 @@ def publish_feedback(draft_id, feedback, status=None):
 
 
 # ------------------------------------------------------ visit analytics
+def recent_login_failures(token, since_iso):
+    with _connect() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM login_failures WHERE token = ? AND ts >= ?", (token, since_iso)
+        ).fetchone()[0]
+
+
+def record_login_failure(token, prune_before_iso):
+    with _connect() as conn:
+        conn.execute("DELETE FROM login_failures WHERE ts < ?", (prune_before_iso,))
+        conn.execute("INSERT INTO login_failures (token, ts) VALUES (?, ?)", (token, _now_iso()))
+
+
+def clear_login_failures(token):
+    with _connect() as conn:
+        conn.execute("DELETE FROM login_failures WHERE token = ?", (token,))
+
+
 def visitor_token(salt, client):
     """Salted, truncated hash: approximate unique visitors, no raw IP kept."""
     return hashlib.sha256(f"{salt}:{client}".encode("utf-8")).hexdigest()[:16]
