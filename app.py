@@ -401,7 +401,10 @@ def _card_response(dev, index, division):
     if not is_published(dev) and not can_manage_division(division):
         abort(404)
     import cards
-    resp = make_response(cards.day_card(division, days[index]))
+    import bible_text
+    verse = (days[index].get("verse") or "").strip()
+    text = "" if request.args.get("ref") or not verse else bible_text.verse_text(verse)
+    resp = make_response(cards.day_card(division, days[index], verse_text=text))
     resp.headers["Content-Type"] = "image/png"
     resp.headers["Cache-Control"] = "public, max-age=300"
     if request.args.get("dl"):

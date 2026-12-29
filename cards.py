@@ -38,7 +38,7 @@ def _fit(draw, text, rel, start, minimum, width, max_lines):
         size -= 4
 
 
-def day_card(division, day, label=""):
+def day_card(division, day, label="", verse_text=""):
     bg, fg, accent = COLORS.get(division, COLORS["ay"])
     img = Image.new("RGB", (SIZE, SIZE), bg)
     d = ImageDraw.Draw(img)
@@ -56,7 +56,17 @@ def day_card(division, day, label=""):
             y += int(font.size * 1.18)
         y += 40
     verse = (day.get("verse") or "").strip()
-    if verse:
+    body = verse_text.strip()
+    if len(body) > 420:
+        body = body[:417].rsplit(" ", 1)[0] + "…"
+    if body:
+        font, lines = _fit(d, "“" + body + "”", "Outfit/Outfit-Regular.ttf", 44, 26, inner, 9)
+        for ln in lines:
+            d.text((pad, y), ln, font=font, fill=fg)
+            y += int(font.size * 1.35)
+        y += 20
+        d.text((pad, y), "— " + verse, font=_font("Outfit/Outfit-SemiBold.ttf", 36), fill=accent)
+    elif verse:
         font, lines = _fit(d, verse, "Outfit/Outfit-Regular.ttf", 44, 28, inner, 7)
         for ln in lines:
             d.text((pad, y), ln, font=font, fill=fg)

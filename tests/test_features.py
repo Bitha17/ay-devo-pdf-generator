@@ -333,3 +333,19 @@ class CardTests(unittest.TestCase):
         self.assertEqual(c.get(f"/d/{fut}/card/0.png").status_code, 200)
         db.delete_by_slug(fut)
         db.delete_by_slug(slug)
+
+
+class BibleTextTests(unittest.TestCase):
+    def test_parse_refs(self):
+        import bible_text as b
+        self.assertEqual(b.parse_refs("Yunus 1:1-2; 1 Korintus 3:10,12"),
+                         [("Yunus", 1, [1, 2]), ("1 Korintus", 3, [10, 12])])
+        self.assertEqual(b.parse_refs("Matius 5:14a dan Yohanes 3:16"),
+                         [("Matius", 5, [14]), ("Yohanes", 3, [16])])
+        self.assertEqual(b.parse_refs("not a verse"), [])
+        self.assertEqual(b.verse_text("not a verse"), "")
+
+    def test_card_with_verse_text_renders(self):
+        import cards
+        png = cards.day_card("ay", {"theme": "T", "verse": "Yoh 3:16", "date": "d"}, verse_text="kata " * 200)
+        self.assertEqual(png[:4], b"\x89PNG")
