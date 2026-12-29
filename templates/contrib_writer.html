@@ -15,6 +15,7 @@
     <form method="post" action="{{ url_for('contrib_day_claim', draft_id=d.id) }}" class="day-card status-unassigned">
       <span class="day-card-date">{{ d.day_name }} · {{ d.date_str }}</span>
       <strong>Week of {{ d.week_start }}</strong>
+      {% if themes.get(d.week_start) %}<small class="day-card-note">Theme: {{ themes[d.week_start].theme }}</small>{% endif %}
       {% set dl = deadline_info({'deadline': d.week_deadline}) %}
       {% if dl %}<small class="day-card-note">Due {{ dl.text }} · {{ dl.label }}</small>{% endif %}
       <button class="btn primary" type="submit">I'll write this day</button>
@@ -37,7 +38,7 @@
 
   {% for week, week_days in days | groupby('week_start') %}
   <section class="contrib-section">
-    <div class="section-title"><div><p class="eyebrow">Your assigned days</p><h3>Week of {{ week }}</h3></div><span>{{ week_days | list | length }} day{% if week_days | list | length != 1 %}s{% endif %}</span></div>
+    <div class="section-title"><div><p class="eyebrow">Your assigned days{% if themes.get(week) %} · Theme: {{ themes[week].theme }}{% endif %}</p><h3>Week of {{ week }}</h3></div><span>{{ week_days | list | length }} day{% if week_days | list | length != 1 %}s{% endif %}</span></div>
     <div class="day-card-grid">
       {% for d in week_days %}
       <a class="day-card status-{{ d.status }}" href="{{ url_for('contrib_day', draft_id=d.id) }}">

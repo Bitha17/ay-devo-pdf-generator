@@ -186,6 +186,17 @@ def init_db():
         # contributor edits are stored as 'draft' until an admin approves them.
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS theme_calendar (
+                division    TEXT NOT NULL,
+                week_start  TEXT NOT NULL,   -- ISO date (the Monday/first day of that week)
+                theme       TEXT NOT NULL,
+                notes       TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (division, week_start)
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS pdf_templates (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 division    TEXT NOT NULL,
@@ -752,3 +763,43 @@ def publish_template(template_id):
 def delete_template(template_id):
     with _connect() as conn:
         conn.execute("DELETE FROM pdf_templates WHERE id = ? AND status != 'live'", (template_id,))
+
+
+# ------------------------------------------------------------ theme calendar
+def set_theme(division, week_start_iso, theme, notes=""):
+    with _connect() as conn:
+        conn.execute(
+            "INSERT INTO theme_calendar (division, week_start, theme, notes) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(division, week_start) DO UPDATE SET theme=excluded.theme, notes=excluded.notes",
+            (division, week_start_iso, theme, notes),
+        )
+
+
+def delete_theme(division, week_start_iso):
+    with _connect() as conn:
+        conn.execute("DELETE FROM theme_calendar WHERE division = ? AND week_start = ?", (division, week_start_iso))
+
+
+def list_themes(division):
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM theme_calendar WHERE division = ? ORDER BY week_start", (division,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_theme_for(division, week_start_iso):
+    """Theme whose week contains the given first-day date (matches within 6 days)."""
+    from datetime import date as _d, timedelta as _td
+    try:
+        target = _d.fromisoformat(week_start_iso)
+    except ValueError:
+        return None
+    for row in list_themes(division):
+        try:
+            start = _d.fromisoformat(row["week_start"])
+        except ValueError:
+            continue
+        if start <= target <= start + _td(days=6):
+            return row
+    return None

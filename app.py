@@ -30,7 +30,7 @@ import render
 import templates_default
 from content import (
     make_slug, make_slug_umum, extract_title, parse_id_date,
-    DAY_NAMES_ID, format_id_date, format_period, ID_MONTHS_NAME,
+    DAY_NAMES_ID, format_id_date, format_period, ID_MONTHS_NAME, parse_theme_lines,
 )
 from docx_utils import extract_docx_paragraphs
 import db
@@ -700,6 +700,36 @@ def admin_backup_json():
     return resp
 
 
+# ------------------------------------------------------------ theme calendar
+def _theme_division(value):
+    return "umum" if value == "umum" else "ay"
+
+
+@app.route("/admin/themes", methods=["GET", "POST"])
+def admin_themes():
+    """Sermon/meditation themes per week, shown to writers and leads."""
+    contributor = current_contributor()
+    if not session.get("admin") and not (contributor and contributor["role"] == "lead"):
+        return redirect(url_for("login", mode="super", next=request.path))
+    division = _theme_division(request.values.get("division") or (contributor["division"] if contributor and not session.get("admin") else "ay"))
+    if contributor and not session.get("admin") and contributor["division"] != division:
+        abort(403)
+    if request.method == "POST":
+        action = request.form.get("action", "import")
+        if action == "delete":
+            db.delete_theme(division, request.form.get("week_start", ""))
+        else:
+            rows, errors = parse_theme_lines(request.form.get("lines", ""))
+            for week_start, theme, notes in rows:
+                db.set_theme(division, week_start, theme, notes)
+            if rows:
+                flash(f"Saved {len(rows)} theme{'s' if len(rows) != 1 else ''}.")
+            for e in errors[:5]:
+                flash(e)
+        return redirect(url_for("admin_themes", division=division))
+    return render_template("admin_themes.html", division=division, themes=db.list_themes(division))
+
+
 @app.route("/admin/delete/<slug>", methods=["POST"])
 @require_content_admin("ay")
 def admin_delete(slug):
@@ -1095,6 +1125,7 @@ def contrib_dashboard():
     return render_template(
         "contrib_writer.html", me=me, days=days, division=division, next_day=next_day,
         open_days=db.list_open_days(division),
+        themes={d["week_start"]: db.get_theme_for(division, d["week_start"]) for d in db.list_open_days(division) + days},
     )
 
 
@@ -1144,6 +1175,7 @@ def contrib_week(week_id):
     return render_template(
         "contrib_week.html", week=week, days=days, writers=writers,
         contributors_by_id=contributors_by_id,
+        week_theme=db.get_theme_for(week["division"], week["start_date"]),
     )
 
 

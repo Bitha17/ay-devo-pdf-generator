@@ -129,3 +129,31 @@ class EventNoteTests(unittest.TestCase):
         self.assertEqual(day["date"], "Minggu, 30 Agustus 2026 | Retreat tim PW")
         self.assertEqual(day["author"], "Budi")
         self.assertIsNotNone(parse_id_date(day["date"]))
+
+
+class ThemeCalendarTests(unittest.TestCase):
+    def test_parse_lines(self):
+        from content import parse_theme_lines
+        rows, errs = parse_theme_lines("2026-12-07 | Natal | catatan\n07/12/2026 | Immanuel\n\nbad line\n2026-13-40 | X")
+        self.assertEqual(rows[0], ("2026-12-07", "Natal", "catatan"))
+        self.assertEqual(rows[1], ("2026-12-07", "Immanuel", ""))
+        self.assertEqual(len(errs), 2)
+
+    def test_theme_lookup_covers_the_week(self):
+        db.init_db()
+        db.set_theme("ay", "2040-03-05", "Tema A")
+        self.assertEqual(db.get_theme_for("ay", "2040-03-05")["theme"], "Tema A")
+        self.assertEqual(db.get_theme_for("ay", "2040-03-11")["theme"], "Tema A")
+        self.assertIsNone(db.get_theme_for("ay", "2040-03-12"))
+        self.assertIsNone(db.get_theme_for("umum", "2040-03-05"))
+        db.set_theme("ay", "2040-03-05", "Tema B")
+        self.assertEqual(db.get_theme_for("ay", "2040-03-06")["theme"], "Tema B")
+
+    def test_page_import_and_delete(self):
+        c = A.app.test_client()
+        self.assertEqual(c.get("/admin/themes").status_code, 302)
+        c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"})
+        c.post("/admin/themes", data={"division": "umum", "lines": "2041-01-06 | Tema Umum"})
+        self.assertIn(b"Tema Umum", c.get("/admin/themes?division=umum").data)
+        c.post("/admin/themes", data={"division": "umum", "action": "delete", "week_start": "2041-01-06"})
+        self.assertNotIn(b"Tema Umum", c.get("/admin/themes?division=umum").data)

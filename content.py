@@ -77,3 +77,33 @@ def format_period(start, end):
 def make_slug_umum(start_date):
     """Stable URL slug for a Umum week, keyed by its start date."""
     return f"umum-{start_date.isoformat()}"
+
+
+_THEME_DATE = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$|^\s*(\d{1,2})[/.](\d{1,2})[/.](\d{4})\s*$")
+
+
+def parse_theme_lines(text):
+    """Bulk theme import. One per line: ``date | theme | optional notes`` with the
+    date as YYYY-MM-DD or DD/MM/YYYY (the week's first day). Returns
+    (rows, errors) where rows are (iso_date, theme, notes)."""
+    from datetime import date as _date
+    rows, errors = [], []
+    for n, raw in enumerate((text or "").splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        m = _THEME_DATE.match(parts[0]) if len(parts) >= 2 else None
+        if not m or not parts[1]:
+            errors.append(f"Line {n}: expected 'date | theme'")
+            continue
+        try:
+            if m.group(1):
+                d = _date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            else:
+                d = _date(int(m.group(6)), int(m.group(5)), int(m.group(4)))
+        except ValueError:
+            errors.append(f"Line {n}: not a real date")
+            continue
+        rows.append((d.isoformat(), parts[1][:200], (parts[2] if len(parts) > 2 else "")[:300]))
+    return rows, errors

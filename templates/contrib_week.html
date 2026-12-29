@@ -12,6 +12,7 @@
   <p class="sub contrib-intro">Open any day to read, edit, or review it. Use the writer selector only to change ownership.</p>
 {% endif %}
 
+{% if week_theme %}<p class="flash">Theme this week: <strong>{{ week_theme.theme }}</strong>{% if week_theme.notes %} — {{ week_theme.notes }}{% endif %}</p>{% endif %}
 {% set dl = deadline_info(week) %}
 <form method="post" action="{{ url_for('contrib_week_deadline', week_id=week.id) }}" class="day-owner" style="display:flex;gap:8px;align-items:center;margin:0 0 12px">
   <label for="deadline">Writing deadline (WIB)</label>

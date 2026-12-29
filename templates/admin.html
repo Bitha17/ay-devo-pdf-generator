@@ -6,6 +6,7 @@
   {% if is_super_admin %}
     <a class="iconbtn" href="{{ url_for('admin_contributors', division='ay') }}">Contributors</a>
     <a class="iconbtn" href="{{ url_for('admin_analytics') }}">Analytics</a>
+    <a class="iconbtn" href="{{ url_for('admin_themes', division='ay') }}">Themes</a>
     <a class="iconbtn" href="{{ url_for('design_page', division='ay') }}">PDF design</a>
     <a class="iconbtn" href="{{ url_for('admin_umum') }}">Umum admin</a>
     <a class="iconbtn" href="{{ url_for('admin_backup_json') }}" title="Download all devotion data as JSON">Backup</a>

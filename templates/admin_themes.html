@@ -1,0 +1,28 @@
+{% extends "base_umum.html" %}
+{% block title %}Theme calendar{% endblock %}
+{% block content %}
+<div class="contrib-heading">
+  <div><p class="eyebrow">{{ 'Umum' if division == 'umum' else 'AY' }}</p><h2>Theme calendar</h2></div>
+  <a class="iconbtn" href="{{ url_for('admin_themes', division='ay') }}">AY</a>
+  <a class="iconbtn" href="{{ url_for('admin_themes', division='umum') }}">Umum</a>
+</div>
+<p class="sub">Writers and leads see the theme next to the week they are writing. One per line:
+<code>2026-12-07 | Theme of the week | optional note</code> (date = the week's first day;
+<code>07/12/2026</code> also works). Pasting a date that already exists replaces it.</p>
+<form method="post" class="formcard">
+  <input type="hidden" name="division" value="{{ division }}">
+  <label>Add or update themes</label>
+  <textarea name="lines" rows="6" placeholder="2026-12-07 | Natal: Immanuel | Sermon series start"></textarea>
+  <div class="actions"><button class="btn primary" type="submit">Save themes</button></div>
+</form>
+{% if not themes %}<p style="color:var(--muted)">No themes yet.</p>{% else %}
+<ul class="list">
+  {% for t in themes %}
+  <li>
+    <div style="flex:1"><strong>{{ t.theme }}</strong><div class="sub">Week of {{ t.week_start }}{% if t.notes %} · {{ t.notes }}{% endif %}</div></div>
+    <form method="post"><input type="hidden" name="division" value="{{ division }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="week_start" value="{{ t.week_start }}"><button class="danger" type="submit">Remove</button></form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
