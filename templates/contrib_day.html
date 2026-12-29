@@ -33,7 +33,7 @@
   <label>Bible reference (Ayat Bacaan)</label>
   <input type="hidden" id="verse_main" name="verse" value="{{ draft.verse }}">
   <div class="versepicker" data-target="verse_main"></div>
-  <button type="button" class="iconbtn" id="previewVerse" style="margin:6px 0">Lihat teks ayat</button>
+  <button type="button" class="iconbtn" id="previewVerse" style="margin:6px 0;border:1px solid var(--line,#8886);border-bottom-style:solid;text-decoration:none;padding:6px 12px;border-radius:10px;background:transparent;color:inherit;font:inherit">Lihat teks ayat</button>
   <p class="sub" id="verseUses" style="margin:0 0 8px" hidden></p>
 
   {% if division == "ay" %}

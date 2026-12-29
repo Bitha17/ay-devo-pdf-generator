@@ -7,6 +7,7 @@
   .guide h3 { margin-top: 1.4rem; }
   .guide .toc a { display: inline-block; margin: 2px 8px 2px 0; }
   .guide .tip { background: rgba(232,176,74,.15); border-left: 4px solid #E8B04A; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+  .guide .shot { margin: 14px 0; } .guide .shot img { width: 100%; border: 1px solid rgba(128,128,128,.4); border-radius: 8px; } .guide .shot figcaption { font-size: .85rem; opacity: .75; margin-top: 4px; }
   .guide code { background: rgba(128,128,128,.15); padding: 1px 5px; border-radius: 4px; }
   .guide table { border-collapse: collapse; width: 100%; }
   .guide td, .guide th { border: 1px solid rgba(128,128,128,.3); padding: 6px 8px; text-align: left; vertical-align: top; }
@@ -56,6 +57,8 @@
   <li><strong>Pasang di layar utama.</strong> Dari menu browser pilih "Add to Home Screen" / "Install". Halaman yang pernah dibuka tetap bisa dibaca saat tidak ada sinyal.</li>
 </ul>
 
+<figure class="shot"><img src="{{ url_for('static', filename='guide/reader.png') }}" alt="Halaman baca AY: bar hari, tombol Web/PDF, dan ayat yang bisa diketuk." loading="lazy"><figcaption>Halaman baca AY: bar hari, tombol Web/PDF, dan ayat yang bisa diketuk.</figcaption></figure>
+<figure class="shot"><img src="{{ url_for('static', filename='guide/archive.png') }}" alt="Arsip dengan kolom cari (contoh: "kasih")." loading="lazy"><figcaption>Arsip dengan kolom cari (contoh: "kasih").</figcaption></figure>
 <h2 id="penulis">3. Untuk penulis</h2>
 <h3>Masuk</h3>
 <p>Buka <code>/login</code> (tab "Contributor"), lalu isi email dan password dari admin. Admin masuk lewat tab "Super admin" dengan satu password. Setelah 10 kali salah password, login dikunci 15 menit.</p>
@@ -66,6 +69,7 @@
   <li>Berubah pikiran? Klik <strong>"Release"</strong> selama hari itu belum dikirim.</li>
 </ol>
 <p>Di halaman minggu terlihat batas waktu menulis beserta hitung mundurnya, dan tema minggu itu (kalau sudah diisi di Kalender Tema).</p>
+<figure class="shot"><img src="{{ url_for('static', filename='guide/writer.png') }}" alt="Dashboard penulis: "Open days" dengan tombol "I'll write this day", tema, dan deadline." loading="lazy"><figcaption>Dashboard penulis: "Open days" dengan tombol "I'll write this day", tema, dan deadline.</figcaption></figure>
 <h3>Menulis satu hari</h3>
 <ul>
   <li>Isi tema, ayat bacaan (pilih lewat pemilih ayat), konteks, Firman Kristus, pertanyaan, dan untuk AY juga pesan kunci, M1, M3, M4, dan aplikasi. Format teks tebal/miring tersedia.</li>
@@ -87,6 +91,7 @@
   <li>Pilih penulis untuk tiap hari, atau biarkan kosong supaya penulis mendaftar sendiri lewat "Open days".</li>
   <li>Halaman minggu menampilkan daftar <strong>hari yang belum ada penulisnya</strong>. Di dashboard, minggu yang punya hari kosong ditandai merah.</li>
 </ul>
+<figure class="shot"><img src="{{ url_for('static', filename='guide/leadweek.png') }}" alt="Halaman minggu (lead): tema, deadline, hari tanpa penulis, "Copy sign-up call" dan "Copy reminder"." loading="lazy"><figcaption>Halaman minggu (lead): tema, deadline, hari tanpa penulis, "Copy sign-up call" dan "Copy reminder".</figcaption></figure>
 <h3>Pesan siap tempel ke WhatsApp</h3>
 <ul>
   <li><strong>"Copy sign-up call"</strong>: daftar hari (kosong/sudah diambil siapa), deadline, dan tautan daftar. Menggantikan polling WhatsApp.</li>
@@ -112,12 +117,14 @@
   <li>Setiap renungan bisa diedit (ganti teks, sampul, background) atau dihapus. <strong>"Regenerate all PDFs"</strong> membuat ulang semua PDF dengan background/desain terbaru.</li>
   <li><strong>Catatan acara</strong> di baris tanggal: tulis setelah tanda <code>|</code>, contoh <code>Minggu, 30 Agustus 2026 | Retreat tim PW - JOL</code>.</li>
 </ul>
+<figure class="shot"><img src="{{ url_for('static', filename='guide/admin.png') }}" alt="Daftar renungan di halaman admin dengan tombol Copy WA, Cards, dan Reuse." loading="lazy"><figcaption>Daftar renungan di halaman admin dengan tombol Copy WA, Cards, dan Reuse.</figcaption></figure>
 <h3>Alat di tiap renungan</h3>
 <ul>
   <li><strong>"Copy WA"</strong>: pengumuman siap tempel (judul, periode, tautan).</li>
   <li><strong>"Cards"</strong>: gambar persegi per hari untuk dibagikan, dengan tombol Download. Teks ayat diambil otomatis; kalau gagal, kartu menampilkan nama ayatnya saja.</li>
   <li><strong>"Reuse"</strong>: lihat bagian Lead.</li>
 </ul>
+<figure class="shot"><img src="{{ url_for('static', filename='guide/cards.png') }}" alt="Halaman Cards: gambar bagikan per hari, masing-masing dengan tombol Download." loading="lazy"><figcaption>Halaman Cards: gambar bagikan per hari, masing-masing dengan tombol Download.</figcaption></figure>
 <h3>Menu admin</h3>
 <table>
   <tr><th>Menu</th><th>Fungsi</th></tr>
@@ -129,6 +136,7 @@
   <tr><td>PDF design</td><td>Editor desain PDF (bagian 6).</td></tr>
   <tr><td>Backup</td><td>Mengunduh semua data renungan, minggu, dan desain sebagai satu file JSON.</td></tr>
 </table>
+<figure class="shot"><img src="{{ url_for('static', filename='guide/board.png') }}" alt="Week board: setiap minggu dengan tahap, jumlah hari disetujui, dan hari tanpa penulis." loading="lazy"><figcaption>Week board: setiap minggu dengan tahap, jumlah hari disetujui, dan hari tanpa penulis.</figcaption></figure>
 <div class="tip"><strong>Backup lengkap.</strong> File JSON dari menu Backup berisi data, bukan gambar/PDF. Untuk cadangan lengkap, jalankan <code>scripts/backup.py</code> dari komputer yang punya akses ke database.</div>
 
 <h2 id="desain">6. Editor desain PDF</h2>
@@ -147,6 +155,7 @@
   <li><strong>Kembali ke desain lama:</strong> desain yang pernah dipublikasikan tetap ada di daftar sebagai "archived". Buka, lalu tekan Publish.</li>
 </ul>
 
+<figure class="shot"><img src="{{ url_for('static', filename='guide/design.png') }}" alt="Editor desain PDF: komponen di kiri, kanvas di tengah, properti di kanan, tab Cover/Page." loading="lazy"><figcaption>Editor desain PDF: komponen di kiri, kanvas di tengah, properti di kanan, tab Cover/Page.</figcaption></figure>
 <h2 id="format">7. Format file renungan</h2>
 <h3>AY (.txt / .docx)</h3>
 <p>Setiap hari diawali baris <code>Hari, tanggal - inisial</code> (misalnya <code>Senin, 24 Agustus 2026 - Budi</code>) dan dipisahkan garis bawah <code>______</code>. Label yang dibaca: <code>THEME:</code>, <code>Ayat Bacaan:</code>, <code>M1:</code>, <code>Key Message:</code>, <code>Segment 1:</code> (Konteks), <code>Segment 2:</code> (Firman Kristus), <code>Aplikasi:</code>, <code>M3:</code>, <code>M4:</code>. Header file memuat <code>Week N | Bulan Tahun</code> dan periode. Panduan lengkap ada di tombol "📋 .txt / .docx format guide" pada halaman admin.</p>
