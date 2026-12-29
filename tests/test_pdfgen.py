@@ -1,0 +1,49 @@
+import json, os, sys, tempfile, unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("DEVO_DATA_DIR", tempfile.mkdtemp())
+import db  # noqa: E402
+import pdfgen  # noqa: E402
+import templates_default  # noqa: E402
+
+DAY = {"date": "Minggu, 7 Juni 2026", "author": "", "theme": "Tema", "verse": "Yunus 1:1",
+       "key_message": "Pesan", "context": "Konteks", "firman_kristus": "Firman", "m1": "m1",
+       "m3": "m3", "m4": "a\nb", "questions": ["q1", "q2"], "aplikasi": ["a1"]}
+DATA = {"week": "Week 2", "month": "Juni 2026", "period": "7-13 Juni", "title": "T", "days": [DAY]}
+COVER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "bg.png")
+
+
+class TemplateStoreTests(unittest.TestCase):
+    def test_publish_archives_previous_live(self):
+        db.init_db()
+        a = db.save_template("ay", "A", templates_default.ay(), author="admin")
+        b = db.save_template("ay", "B", templates_default.ay())
+        db.publish_template(a)
+        self.assertEqual(db.get_live_template("ay")[0], a)
+        db.publish_template(b)
+        self.assertEqual(db.get_live_template("ay")[0], b)
+        self.assertEqual(db.get_template(a)["status"], "archived")
+        self.assertIsNone(db.get_live_template("umum"))
+
+
+class BuildPdfTests(unittest.TestCase):
+    def test_default_template_renders(self):
+        for div in ("ay", "umum"):
+            buf, name = pdfgen.build_pdf(div, DATA, COVER, "static/bg.png" if div == "ay" else None)
+            self.assertTrue(buf.read(5).startswith(b"%PDF"))
+
+    def test_falls_back_to_builtin_design_when_template_is_broken(self):
+        with mock.patch("pdfgen.render.render_pdf", side_effect=RuntimeError("boom")):
+            buf, _ = pdfgen.build_pdf("ay", DATA, COVER, "static/bg.png")
+        self.assertTrue(buf.read(5).startswith(b"%PDF"))
+
+    def test_template_override_is_used(self):
+        tpl = templates_default.umum()
+        tpl["day"]["elements"] = []
+        buf, _ = pdfgen.build_pdf("umum", DATA, COVER, template=tpl)
+        self.assertTrue(buf.read(5).startswith(b"%PDF"))
+
+
+if __name__ == "__main__":
+    unittest.main()

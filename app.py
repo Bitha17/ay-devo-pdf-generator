@@ -24,8 +24,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from parser import parse_txt_file, parse_docx_paragraphs as parse_ay_docx_paragraphs
 from parser_umum import parse_docx_file
-from pdf import generate_pdf_from_data
-from pdf_umum import generate_pdf_from_data_umum
+from pdfgen import build_pdf
 from content import (
     make_slug, make_slug_umum, extract_title, parse_id_date,
     DAY_NAMES_ID, format_id_date, format_period, ID_MONTHS_NAME,
@@ -287,7 +286,7 @@ def regenerate_all_pdfs():
         for dev in db.list_all():
             key = key_for(dev["pdf_path"]) or pdf_key(dev["slug"])
             with local_asset(key_for(dev["image_path"]), default_cover) as cover:
-                buffer, _ = generate_pdf_from_data(dev["data"], cover, bg)
+                buffer, _ = build_pdf("ay", dev["data"], cover, bg)
             save_pdf_atomically(buffer, key)
             count += 1
     return count
@@ -534,7 +533,7 @@ def admin_upload():
     try:
         # Generate from parsed data and replace the live PDF only on success.
         with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, current_bg() as bg:
-            pdf_buffer, _ = generate_pdf_from_data(parsed, cover_for_pdf, bg)
+            pdf_buffer, _ = build_pdf("ay", parsed, cover_for_pdf, bg)
         save_pdf_atomically(pdf_buffer, pdf_path)
     except (OSError, ValueError):
         app.logger.exception("Could not generate AY PDF")
@@ -622,7 +621,7 @@ def admin_edit_save(slug):
     if regen_pdf:
         try:
             with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, current_bg() as bg:
-                buffer, _ = generate_pdf_from_data(parsed, cover_for_pdf, bg)
+                buffer, _ = build_pdf("ay", parsed, cover_for_pdf, bg)
             save_pdf_atomically(buffer, pdf_path)
         except (OSError, ValueError):
             app.logger.exception("Could not regenerate AY PDF")
@@ -735,7 +734,7 @@ def admin_umum_upload():
     try:
         save_upload(pdf_cover, image_path)
         with local_asset(image_path, None) as cover_local:
-            pdf_buffer, _ = generate_pdf_from_data_umum(parsed, cover_local)
+            pdf_buffer, _ = build_pdf("umum", parsed, cover_local)
         save_pdf_atomically(pdf_buffer, pdf_path)
     except (OSError, ValueError):
         _delete_file(image_path)
@@ -814,7 +813,7 @@ def admin_umum_edit_save(slug):
     if regen_pdf:
         try:
             with local_asset(image_path, None) as cover_local:
-                buffer, _ = generate_pdf_from_data_umum(parsed, cover_local)
+                buffer, _ = build_pdf("umum", parsed, cover_local)
             save_pdf_atomically(buffer, pdf_path)
         except (OSError, ValueError):
             app.logger.exception("Could not regenerate Umum PDF")
@@ -1314,9 +1313,9 @@ def contrib_week_publish(week_id):
             with local_asset(image_path, None) as cover_local:
                 if division == "ay":
                     with current_bg() as bg:
-                        pdf_buffer, _ = generate_pdf_from_data(parsed, cover_local, bg)
+                        pdf_buffer, _ = build_pdf("ay", parsed, cover_local, bg)
                 else:
-                    pdf_buffer, _ = generate_pdf_from_data_umum(parsed, cover_local)
+                    pdf_buffer, _ = build_pdf("umum", parsed, cover_local)
             save_pdf_atomically(pdf_buffer, pdf_path)
         except (OSError, ValueError):
             _delete_file(image_path)

@@ -72,7 +72,7 @@ template id is stored with it so history can be re-rendered.
 - [x] `render.py` + `templates_default.py` (AY, Umum). Verified against the old renderers on all
   34 existing devotions: same page counts, worst page differs by 2.5% of pixels (text offsets),
   Umum <= 0.35%. Compare script lives in the session scratchpad (old PDF vs new PDF via pdftoppm).
-- [ ] Switch app.py to render_pdf (keep pdf.py / pdf_umum.py as fallback), template storage in DB.
+- [x] app.py now builds PDFs via pdfgen.build_pdf (live DB template or built-in default; falls back to pdf.py / pdf_umum.py on error). Table `pdf_templates` + db helpers added.
 
 ## What the Canva original ("Devotion 2026", 95 pages) tells us
 - Day pages use DIFFERENT backgrounds per devotion (blue/teal sky page vs the green-hills one):

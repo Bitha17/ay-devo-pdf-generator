@@ -178,6 +178,22 @@ def init_db():
         )
         conn.execute("CREATE INDEX IF NOT EXISTS access_events_time ON access_events(occurred_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS access_events_path ON access_events(path)")
+        # PDF design templates (see render.py). One 'live' row per division;
+        # contributor edits are stored as 'draft' until an admin approves them.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pdf_templates (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                division    TEXT NOT NULL,
+                name        TEXT NOT NULL,
+                body        TEXT NOT NULL,
+                status      TEXT NOT NULL DEFAULT 'draft',
+                author      TEXT NOT NULL DEFAULT '',
+                created_at  TEXT NOT NULL,
+                approved_at TEXT
+            )
+            """
+        )
 
 
 def _now_iso():
@@ -600,3 +616,68 @@ def access_analytics(days=30):
 
 
 init_db()
+
+
+# ---------------------------------------------------------------------------
+# PDF templates
+# ---------------------------------------------------------------------------
+def get_live_template(division):
+    """The approved template for a division as (id, dict), or None -> use the built-in default."""
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT id, body FROM pdf_templates WHERE division = ? AND status = 'live' "
+            "ORDER BY id DESC LIMIT 1", (division,)).fetchone()
+    return (row["id"], json.loads(row["body"])) if row else None
+
+
+def get_template(template_id):
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM pdf_templates WHERE id = ?", (template_id,)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    d["template"] = json.loads(d.pop("body"))
+    return d
+
+
+def list_templates(division=None):
+    sql = "SELECT id, division, name, status, author, created_at, approved_at FROM pdf_templates"
+    args = ()
+    if division:
+        sql += " WHERE division = ?"
+        args = (division,)
+    with _connect() as conn:
+        return [dict(r) for r in conn.execute(sql + " ORDER BY id DESC", args).fetchall()]
+
+
+def save_template(division, name, template, status="draft", author=""):
+    with _connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO pdf_templates (division, name, body, status, author, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (division, name, json.dumps(template), status, author, _now_iso()))
+        return cur.lastrowid
+
+
+def update_template(template_id, name, template):
+    with _connect() as conn:
+        conn.execute("UPDATE pdf_templates SET name = ?, body = ? WHERE id = ?",
+                     (name, json.dumps(template), template_id))
+
+
+def publish_template(template_id):
+    """Make a template the live one for its division; the previous live one is archived."""
+    with _connect() as conn:
+        row = conn.execute("SELECT division FROM pdf_templates WHERE id = ?", (template_id,)).fetchone()
+        if not row:
+            return False
+        conn.execute("UPDATE pdf_templates SET status = 'archived' "
+                     "WHERE division = ? AND status = 'live'", (row["division"],))
+        conn.execute("UPDATE pdf_templates SET status = 'live', approved_at = ? WHERE id = ?",
+                     (_now_iso(), template_id))
+    return True
+
+
+def delete_template(template_id):
+    with _connect() as conn:
+        conn.execute("DELETE FROM pdf_templates WHERE id = ? AND status != 'live'", (template_id,))
