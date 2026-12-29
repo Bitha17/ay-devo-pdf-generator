@@ -75,27 +75,13 @@ Set that link once in Linktree / the mobile app and never change it again.
 
 ## Analytics and preserving access history
 
-The super-admin-only `/admin/analytics` page imports PythonAnywhere access-log
-entries into `data/devo.db`. It keeps the request time, route, HTTP status,
-response time and a salted anonymous visitor token. It deliberately does not
-store IP addresses, query strings, referrers, or browser strings.
-
-PythonAnywhere rotates its live access log, so create a salt file once and add
-a daily **Tasks** entry. Replace `<you>` and the virtualenv path as appropriate:
-
-```
-umask 077
-python3 -c "import secrets; print(secrets.token_hex(32))" > /home/<you>/.devo-analytics-salt
-```
-
-```
-/home/<you>/.virtualenvs/devo/bin/python /home/<you>/ay-devo-pdf-generator/analytics_import.py
-```
-
-The importer can run more than once a day; it ignores already stored lines.
-Use the dashboard's **Import latest log** button to verify the path first. The
-historical data in SQLite survives PythonAnywhere log rotation, but it cannot
-recover events that rotated away before the first import.
+The super-admin-only `/admin/analytics` page shows page views the app records itself
+as readers open public pages and PDFs (in a background thread, so pages are not slowed).
+It keeps the request time, route, HTTP status, response time and a salted anonymous
+visitor token. It deliberately does not store IP addresses, query strings, referrers, or
+browser strings. Set `DEVO_ANALYTICS_SALT` (defaults to `SECRET_KEY`) and keep it stable.
+There is nothing to schedule. (Older versions imported the PythonAnywhere access log with
+`analytics_import.py`; that importer was removed in the free-tier migration.)
 
 ## Backups
 Everything is in `data/devo.db` + `data/uploads/` + `data/pdfs/`. Download `data/` from the

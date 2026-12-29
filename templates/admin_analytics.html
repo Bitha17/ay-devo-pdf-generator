@@ -8,7 +8,7 @@
   <a class="iconbtn" href="{{ url_for('admin_logout') }}">Log out</a>
 </div>
 
-<p class="sub analytics-note">Request activity from the PythonAnywhere access log. IP addresses, search strings, referrers, and browser details are never stored.</p>
+<p class="sub analytics-note">Page views recorded by the app as they happen. IP addresses, search strings, referrers, and browser details are never stored.</p>
 
 <div class="analytics-controls">
   <div class="viewtoggle">
@@ -16,26 +16,19 @@
       <a href="{{ url_for('admin_analytics', days=option) }}" class="{% if days == option %}active{% endif %}">{{ option }} days</a>
     {% endfor %}
   </div>
-  <form method="post" action="{{ url_for('admin_analytics_import') }}">
-    <input type="hidden" name="days" value="{{ days }}">
-    <button class="btn primary" type="submit" {% if not log_available %}disabled title="The configured log file is unavailable"{% endif %}>Import latest log</button>
-  </form>
 </div>
-{% if not log_available %}
-  <p class="flash">The live log is unavailable at <code>{{ log_path }}</code>. Set <code>DEVO_ACCESS_LOG</code> in the WSGI configuration.</p>
-{% endif %}
 
 <section class="analytics-cards">
   <div class="analytics-card"><span>App requests</span><strong>{{ analytics.summary.requests or 0 }}</strong><small>excludes static files</small></div>
   <div class="analytics-card"><span>Unique visitors</span><strong>{{ analytics.summary.visitors or 0 }}</strong><small>privacy-preserving estimate</small></div>
   <div class="analytics-card"><span>Errors</span><strong>{{ analytics.summary.errors or 0 }}</strong><small>responses with 4xx or 5xx</small></div>
-  <div class="analytics-card"><span>Average response</span><strong>{{ "%.0f"|format(analytics.summary.average_ms or 0) }} ms</strong><small>includes queue time</small></div>
+  <div class="analytics-card"><span>Average response</span><strong>{{ "%.0f"|format(analytics.summary.average_ms or 0) }} ms</strong><small>time to serve the request</small></div>
 </section>
 
 {% if analytics.bounds.stored %}
   <p class="sub analytics-note">Stored activity: {{ to_local(analytics.bounds.first_event).strftime('%d %b %Y') }}–{{ to_local(analytics.bounds.last_event).strftime('%d %b %Y, %H:%M') }} WIB · {{ analytics.bounds.stored }} request records.</p>
 {% else %}
-  <div class="empty-state"><strong>No activity has been imported yet.</strong><br>Use “Import latest log” now, then schedule the importer to preserve activity after the PythonAnywhere log rotates.</div>
+  <div class="empty-state"><strong>No visits recorded yet.</strong><br>Public page and PDF views appear here as readers open them.</div>
 {% endif %}
 
 {% if analytics.daily %}

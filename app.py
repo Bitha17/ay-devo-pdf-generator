@@ -2,6 +2,11 @@ import os
 import io
 import re
 import hmac
+import shutil
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
@@ -11,7 +16,7 @@ from markupsafe import Markup, escape
 
 from flask import (
     Flask, render_template, request, redirect, url_for,
-    session, send_file, send_from_directory, abort, flash, jsonify,
+    session, g, send_file, send_from_directory, abort, flash, jsonify,
 )
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -27,6 +32,7 @@ from content import (
 )
 from docx_utils import extract_docx_paragraphs
 import db
+from storage import store, key_for
 
 # Secrets come from the environment (set them in the WSGI file on PythonAnywhere).
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
@@ -53,13 +59,9 @@ app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("DEVO_MAX_UPLOAD_MB", "20"
 LOCAL_TZ = ZoneInfo(os.environ.get("DEVO_TZ", "Asia/Jakarta"))
 
 FIXED_BG = "static/bg.png"            # bundled default later-pages background
-ACTIVE_BG = os.path.join(db.DATA_DIR, "bg.png")  # admin-uploaded override (persisted)
+BG_KEY = "bg.png"                     # admin-uploaded override, stored via `store`
 UPLOAD_EXTENSIONS = {"document": {".txt", ".docx"}, "docx": {".docx"}, "image": {".png", ".jpg", ".jpeg"}}
-# PythonAnywhere keeps this log for a limited time.  The analytics importer
-# copies its privacy-preserving fields into SQLite before rotation.
-ACCESS_LOG_PATH = os.environ.get(
-    "DEVO_ACCESS_LOG", "/var/log/tabithapermalla.pythonanywhere.com.access.log"
-)
+# Salt for the anonymous visitor token used by the visit analytics.
 ANALYTICS_SALT = os.environ.get("DEVO_ANALYTICS_SALT", SECRET_KEY)
 
 
@@ -184,15 +186,61 @@ def parse_publish_at(value, fallback=None):
         return None
 
 
-def save_pdf_atomically(buffer, destination):
-    """Avoid replacing a working PDF with a half-written file."""
-    temporary = f"{destination}.tmp"
+def save_pdf_atomically(buffer, key):
+    """Store a PDF under `key`; the backend never exposes a half-written file."""
+    store.put_bytes(key, buffer.getvalue(), "application/pdf")
+
+
+def pdf_key(slug):
+    return f"pdfs/{slug}.pdf"
+
+
+def save_upload(file, key):
+    """Persist an uploaded image/file under `key` and return the key."""
+    store.put_bytes(key, file.read(), file.mimetype)
+    return key
+
+
+@contextmanager
+def temp_upload(file):
+    """Save an upload to a throwaway local file, for parsers that need a path."""
+    directory = tempfile.mkdtemp(prefix="devo-upload-")
+    path = os.path.join(directory, secure_filename(file.filename))
     try:
-        with open(temporary, "wb") as f:
-            f.write(buffer.getvalue())
-        os.replace(temporary, destination)
+        file.save(path)
+        yield path
     finally:
-        _delete_file(temporary)
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+@contextmanager
+def local_asset(key, default):
+    """A readable local path for a stored asset, or `default` when there is none."""
+    if key and store.exists(key):
+        with store.local_copy(key) as path:
+            yield path
+    else:
+        yield default
+
+
+@contextmanager
+def current_bg():
+    """Active content-page background: the admin-uploaded one if present,
+    else the bundled default. Yields a local file path."""
+    with local_asset(BG_KEY, os.path.join(BASE_DIR, FIXED_BG)) as path:
+        yield path
+
+
+def serve_stored(key, **kwargs):
+    """Send a stored file, or 404 when it is missing."""
+    try:
+        data = store.get_bytes(key) if key else None
+    except Exception:
+        data = None
+    if data is None:
+        abort(404)
+    kwargs.setdefault("mimetype", store.content_type(key))
+    return send_file(io.BytesIO(data), **kwargs)
 
 
 @app.context_processor
@@ -226,31 +274,22 @@ def to_local(iso_utc):
     return datetime.fromisoformat(iso_utc).astimezone(LOCAL_TZ)
 
 
-def _delete_file(path):
-    if path and os.path.exists(path):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-
-
-def current_bg_path():
-    """Active content-page background: the admin-uploaded one if present, else
-    the bundled default. Always returns an absolute path."""
-    return ACTIVE_BG if os.path.exists(ACTIVE_BG) else os.path.join(BASE_DIR, FIXED_BG)
+def _delete_file(key):
+    """Remove a stored file (no error if it is already gone)."""
+    store.delete(key_for(key))
 
 
 def regenerate_all_pdfs():
     """Re-render every devotion's PDF with the current background. Returns count."""
-    bg = current_bg_path()
     count = 0
-    for dev in db.list_all():
-        cover = dev["image_path"] or os.path.join(BASE_DIR, FIXED_BG)
-        pdf_path = dev["pdf_path"] or os.path.join(db.PDF_DIR, f"{dev['slug']}.pdf")
-        buffer, _ = generate_pdf_from_data(dev["data"], cover, bg)
-        with open(pdf_path, "wb") as f:
-            f.write(buffer.getvalue())
-        count += 1
+    default_cover = os.path.join(BASE_DIR, FIXED_BG)
+    with current_bg() as bg:
+        for dev in db.list_all():
+            key = key_for(dev["pdf_path"]) or pdf_key(dev["slug"])
+            with local_asset(key_for(dev["image_path"]), default_cover) as cover:
+                buffer, _ = generate_pdf_from_data(dev["data"], cover, bg)
+            save_pdf_atomically(buffer, key)
+            count += 1
     return count
 
 
@@ -348,18 +387,18 @@ def archive():
 def devotion_hero(slug):
     dev = db.get_by_slug(slug, include_unpublished=bool(session.get("admin") or current_contributor()))
     if (not dev or dev["division"] != "ay" or not dev.get("hero_path")
-            or not os.path.exists(dev["hero_path"]) or (not is_published(dev) and not can_manage_division("ay"))):
+            or (not is_published(dev) and not can_manage_division("ay"))):
         abort(404)
-    return send_file(dev["hero_path"])
+    return serve_stored(key_for(dev["hero_path"]))
 
 
 @app.route("/d/<slug>/pdf")
 def devotion_pdf(slug):
     dev = db.get_by_slug(slug, include_unpublished=bool(session.get("admin") or current_contributor()))
     if (not dev or dev["division"] != "ay" or not dev.get("pdf_path")
-            or not os.path.exists(dev["pdf_path"]) or (not is_published(dev) and not can_manage_division("ay"))):
+            or (not is_published(dev) and not can_manage_division("ay"))):
         abort(404)
-    return send_file(dev["pdf_path"], mimetype="application/pdf")
+    return serve_stored(key_for(dev["pdf_path"]), mimetype="application/pdf")
 
 
 # ---------------------------------------------------------------- reader (Umum)
@@ -394,11 +433,11 @@ def archive_umum():
 @app.route("/umum/d/<slug>/pdf")
 def devotion_umum_pdf(slug):
     dev = db.get_by_slug(slug, include_unpublished=bool(session.get("admin") or current_contributor()))
-    if not dev or dev["division"] != "umum" or not dev.get("pdf_path") or not os.path.exists(dev["pdf_path"]):
+    if not dev or dev["division"] != "umum" or not dev.get("pdf_path"):
         abort(404)
     if not is_published(dev) and not can_manage_division("umum"):
         abort(404)
-    return send_file(dev["pdf_path"], mimetype="application/pdf")
+    return serve_stored(key_for(dev["pdf_path"]), mimetype="application/pdf")
 
 
 # ---------------------------------------------------------------- authentication
@@ -456,22 +495,20 @@ def admin_upload():
         return redirect(url_for("admin"))
     publish_local = request.form.get("publish_at", "").strip()
 
-    # Persist uploads to disk.
-    txt_path = os.path.join(db.UPLOAD_DIR, secure_filename(txt_file.filename))
+    # The source document is only needed to parse; keep it in a temp file.
     try:
-        txt_file.save(txt_path)
-        # .docx: same field-label format, but bold/italic come from real Word
-        # formatting instead of literal <b>/<i> tags.
-        if txt_path.lower().endswith(".docx"):
-            paragraphs = extract_docx_paragraphs(txt_path)
-            parsed = parse_ay_docx_paragraphs(paragraphs)
-            raw_text = "\n".join(p["plain"] for p in paragraphs)
-        else:
-            parsed = parse_txt_file(txt_path)
-            with open(txt_path, encoding="utf-8-sig") as f:
-                raw_text = f.read()
+        with temp_upload(txt_file) as txt_path:
+            # .docx: same field-label format, but bold/italic come from real Word
+            # formatting instead of literal <b>/<i> tags.
+            if txt_path.lower().endswith(".docx"):
+                paragraphs = extract_docx_paragraphs(txt_path)
+                parsed = parse_ay_docx_paragraphs(paragraphs)
+                raw_text = "\n".join(p["plain"] for p in paragraphs)
+            else:
+                parsed = parse_txt_file(txt_path)
+                with open(txt_path, encoding="utf-8-sig") as f:
+                    raw_text = f.read()
     except (OSError, UnicodeError, ValueError, KeyError, IndexError):
-        _delete_file(txt_path)
         app.logger.exception("Could not parse AY upload")
         flash("Could not read that document. Check its format and try again.")
         return redirect(url_for("admin"))
@@ -486,20 +523,18 @@ def admin_upload():
     # PDF cover (mandatory) — the PDF's first-page background.
     image_path = None
     if pdf_cover and pdf_cover.filename:
-        image_path = os.path.join(db.UPLOAD_DIR, f"{slug}_cover_" + secure_filename(pdf_cover.filename))
-        pdf_cover.save(image_path)
-    cover_for_pdf = image_path or os.path.join(BASE_DIR, FIXED_BG)
+        image_path = save_upload(pdf_cover, f"uploads/{slug}_cover_" + secure_filename(pdf_cover.filename))
 
     # Web hero banner (optional) — shown in the title box; text hero if absent.
     hero_path = None
     if web_hero and web_hero.filename:
-        hero_path = os.path.join(db.UPLOAD_DIR, f"{slug}_hero_" + secure_filename(web_hero.filename))
-        web_hero.save(hero_path)
+        hero_path = save_upload(web_hero, f"uploads/{slug}_hero_" + secure_filename(web_hero.filename))
 
-    pdf_path = os.path.join(db.PDF_DIR, f"{slug}.pdf")
+    pdf_path = pdf_key(slug)
     try:
         # Generate from parsed data and replace the live PDF only on success.
-        pdf_buffer, _ = generate_pdf_from_data(parsed, cover_for_pdf, current_bg_path())
+        with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, current_bg() as bg:
+            pdf_buffer, _ = generate_pdf_from_data(parsed, cover_for_pdf, bg)
         save_pdf_atomically(pdf_buffer, pdf_path)
     except (OSError, ValueError):
         app.logger.exception("Could not generate AY PDF")
@@ -518,11 +553,6 @@ def admin_upload():
         pdf_path=pdf_path, image_path=image_path, hero_path=hero_path,
     )
 
-    # The .txt was only needed to parse + render; drop it now.
-    try:
-        os.remove(txt_path)
-    except OSError:
-        pass
     flash(f"Saved “{title or slug}” → publishes {to_local(publish_at.astimezone(timezone.utc).isoformat()):%d %b %Y, %H:%M} WIB")
     return redirect(url_for("admin"))
 
@@ -545,22 +575,20 @@ def admin_edit_save(slug):
         abort(404)
 
     parsed = dev["data"]
-    image_path = dev["image_path"]
-    hero_path = dev["hero_path"]
+    image_path = key_for(dev["image_path"])
+    hero_path = key_for(dev["hero_path"])
     week, month, period = dev["week"], dev["month"], dev["period"]
     regen_pdf = False
 
     # Replace devotion text -> re-parse + regenerate PDF (slug stays the same).
     txt_file = request.files.get("txt")
     if txt_file and txt_file.filename:
-        txt_path = os.path.join(db.UPLOAD_DIR, f"{slug}_edit_" + secure_filename(txt_file.filename))
-        txt_file.save(txt_path)
-        if txt_path.lower().endswith(".docx"):
-            parsed = parse_ay_docx_paragraphs(extract_docx_paragraphs(txt_path))
-        else:
-            parsed = parse_txt_file(txt_path)
+        with temp_upload(txt_file) as txt_path:  # only needed to parse
+            if txt_path.lower().endswith(".docx"):
+                parsed = parse_ay_docx_paragraphs(extract_docx_paragraphs(txt_path))
+            else:
+                parsed = parse_txt_file(txt_path)
         week, month, period = parsed["week"], parsed["month"], parsed["period"]
-        _delete_file(txt_path)  # only needed to parse; PDF regenerates from data
         regen_pdf = True
 
     # Replace PDF cover -> regenerate PDF.
@@ -568,16 +596,14 @@ def admin_edit_save(slug):
     if cover_file and cover_file.filename:
         if image_path:
             _delete_file(image_path)
-        image_path = os.path.join(db.UPLOAD_DIR, f"{slug}_cover_" + secure_filename(cover_file.filename))
-        cover_file.save(image_path)
+        image_path = save_upload(cover_file, f"uploads/{slug}_cover_" + secure_filename(cover_file.filename))
         regen_pdf = True
 
     # Replace or remove the web banner.
     hero_file = request.files.get("web_hero")
     if hero_file and hero_file.filename:
         _delete_file(hero_path)
-        hero_path = os.path.join(db.UPLOAD_DIR, f"{slug}_hero_" + secure_filename(hero_file.filename))
-        hero_file.save(hero_path)
+        hero_path = save_upload(hero_file, f"uploads/{slug}_hero_" + secure_filename(hero_file.filename))
     elif request.form.get("remove_hero"):
         _delete_file(hero_path)
         hero_path = None
@@ -592,11 +618,11 @@ def admin_edit_save(slug):
         return redirect(url_for("admin_edit", slug=slug))
 
     # Regenerate the PDF from canonical data only when text or cover changed.
-    pdf_path = dev["pdf_path"] or os.path.join(db.PDF_DIR, f"{slug}.pdf")
+    pdf_path = key_for(dev["pdf_path"]) or pdf_key(slug)
     if regen_pdf:
         try:
-            cover_for_pdf = image_path or os.path.join(BASE_DIR, FIXED_BG)
-            buffer, _ = generate_pdf_from_data(parsed, cover_for_pdf, current_bg_path())
+            with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, current_bg() as bg:
+                buffer, _ = generate_pdf_from_data(parsed, cover_for_pdf, bg)
             save_pdf_atomically(buffer, pdf_path)
         except (OSError, ValueError):
             app.logger.exception("Could not regenerate AY PDF")
@@ -628,11 +654,10 @@ def admin_delete(slug):
 def admin_download(slug):
     """Download the PDF with the proper 'Devotion AbbaYouth_<period>.pdf' name."""
     dev = db.get_by_slug(slug, include_unpublished=True)
-    if (not dev or dev["division"] != "ay" or not dev.get("pdf_path")
-            or not os.path.exists(dev["pdf_path"])):
+    if not dev or dev["division"] != "ay" or not dev.get("pdf_path"):
         abort(404)
-    return send_file(
-        dev["pdf_path"], mimetype="application/pdf", as_attachment=True,
+    return serve_stored(
+        key_for(dev["pdf_path"]), mimetype="application/pdf", as_attachment=True,
         download_name=f"Devotion AbbaYouth_{dev['period']}.pdf",
     )
 
@@ -646,7 +671,7 @@ def admin_background():
     if not bg:
         return redirect(url_for("admin"))
     try:
-        bg.save(ACTIVE_BG)
+        save_upload(bg, BG_KEY)
     except OSError:
         app.logger.exception("Could not save AY background")
         flash("Could not save that background image. Try again.")
@@ -667,7 +692,9 @@ def admin_regenerate():
 @app.route("/admin/background/current")
 @require_content_admin("ay")
 def admin_background_current():
-    return send_file(current_bg_path())
+    if store.exists(BG_KEY):
+        return serve_stored(BG_KEY)
+    return send_file(os.path.join(BASE_DIR, FIXED_BG))
 
 
 # ------------------------------------------------------------ admin (Umum)
@@ -692,12 +719,10 @@ def admin_umum_upload():
         flash("Choose a valid week start date.")
         return redirect(url_for("admin_umum"))
 
-    docx_path = os.path.join(db.UPLOAD_DIR, secure_filename(docx_file.filename))
     try:
-        docx_file.save(docx_path)
-        parsed = parse_docx_file(docx_path, start_date)
+        with temp_upload(docx_file) as docx_path:
+            parsed = parse_docx_file(docx_path, start_date)
     except (OSError, ValueError, KeyError, IndexError):
-        _delete_file(docx_path)
         app.logger.exception("Could not parse Umum upload")
         flash("Could not read that document. Check its format and dates, then try again.")
         return redirect(url_for("admin_umum"))
@@ -705,11 +730,12 @@ def admin_umum_upload():
 
     title = request.form.get("title", "").strip() or parsed["title"]
 
-    image_path = os.path.join(db.UPLOAD_DIR, f"{slug}_cover_" + secure_filename(pdf_cover.filename))
-    pdf_path = os.path.join(db.PDF_DIR, f"{slug}.pdf")
+    image_path = f"uploads/{slug}_cover_" + secure_filename(pdf_cover.filename)
+    pdf_path = pdf_key(slug)
     try:
-        pdf_cover.save(image_path)
-        pdf_buffer, _ = generate_pdf_from_data_umum(parsed, image_path)
+        save_upload(pdf_cover, image_path)
+        with local_asset(image_path, None) as cover_local:
+            pdf_buffer, _ = generate_pdf_from_data_umum(parsed, cover_local)
         save_pdf_atomically(pdf_buffer, pdf_path)
     except (OSError, ValueError):
         _delete_file(image_path)
@@ -729,10 +755,6 @@ def admin_umum_upload():
         division="umum",
     )
 
-    try:
-        os.remove(docx_path)
-    except OSError:
-        pass
     flash(f"Saved “{title}” → publishes {to_local(publish_at.astimezone(timezone.utc).isoformat()):%d %b %Y, %H:%M} WIB")
     return redirect(url_for("admin_umum"))
 
@@ -755,7 +777,7 @@ def admin_umum_edit_save(slug):
         abort(404)
 
     parsed = dev["data"]
-    image_path = dev["image_path"]
+    image_path = key_for(dev["image_path"])
     week, month, period = dev["week"], dev["month"], dev["period"]
     regen_pdf = False
 
@@ -764,24 +786,20 @@ def admin_umum_edit_save(slug):
     docx_file = request.files.get("docx")
     if docx_file and docx_file.filename:
         start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date() if start_date_str else None
-        docx_path = os.path.join(db.UPLOAD_DIR, f"{slug}_edit_" + secure_filename(docx_file.filename))
-        docx_file.save(docx_path)
         try:
-            parsed = parse_docx_file(docx_path, start_date)
+            with temp_upload(docx_file) as docx_path:
+                parsed = parse_docx_file(docx_path, start_date)
         except ValueError as e:
-            _delete_file(docx_path)
             flash(str(e))
             return redirect(url_for("admin_umum_edit", slug=slug))
         week, month, period = parsed["week"], parsed["month"], parsed["period"]
-        _delete_file(docx_path)
         regen_pdf = True
 
     cover_file = request.files.get("pdf_cover")
     if cover_file and cover_file.filename:
         if image_path:
             _delete_file(image_path)
-        image_path = os.path.join(db.UPLOAD_DIR, f"{slug}_cover_" + secure_filename(cover_file.filename))
-        cover_file.save(image_path)
+        image_path = save_upload(cover_file, f"uploads/{slug}_cover_" + secure_filename(cover_file.filename))
         regen_pdf = True
 
     title = request.form.get("title", dev["title"]).strip()
@@ -792,10 +810,11 @@ def admin_umum_edit_save(slug):
         flash("Choose a valid publication date and time.")
         return redirect(url_for("admin_umum_edit", slug=slug))
 
-    pdf_path = dev["pdf_path"] or os.path.join(db.PDF_DIR, f"{slug}.pdf")
+    pdf_path = key_for(dev["pdf_path"]) or pdf_key(slug)
     if regen_pdf:
         try:
-            buffer, _ = generate_pdf_from_data_umum(parsed, image_path)
+            with local_asset(image_path, None) as cover_local:
+                buffer, _ = generate_pdf_from_data_umum(parsed, cover_local)
             save_pdf_atomically(buffer, pdf_path)
         except (OSError, ValueError):
             app.logger.exception("Could not regenerate Umum PDF")
@@ -826,10 +845,10 @@ def admin_umum_delete(slug):
 @require_content_admin("umum")
 def admin_umum_download(slug):
     dev = db.get_by_slug(slug, include_unpublished=True)
-    if not dev or dev["division"] != "umum" or not dev.get("pdf_path") or not os.path.exists(dev["pdf_path"]):
+    if not dev or dev["division"] != "umum" or not dev.get("pdf_path"):
         abort(404)
-    return send_file(
-        dev["pdf_path"], mimetype="application/pdf", as_attachment=True,
+    return serve_stored(
+        key_for(dev["pdf_path"]), mimetype="application/pdf", as_attachment=True,
         download_name=f"{dev['title']} - Umum - {dev['period']}.pdf",
     )
 
@@ -844,6 +863,44 @@ def admin_contributors():
     return render_template(
         "admin_contributors.html", contributors=db.list_contributors(division), division=division,
     )
+
+
+# ------------------------------------------------------- visit analytics
+_NOT_TRACKED = ("/static/", "/admin", "/contrib", "/favicon", "/healthz")
+
+
+@app.after_request
+def track_visit(response):
+    """Record public page/PDF views without slowing the response.
+
+    Runs in a background thread; any failure is swallowed so analytics can
+    never break a page.  No IP address or query string is stored.
+    """
+    try:
+        path = request.path
+        if request.method != "GET" or path.startswith(_NOT_TRACKED) or response.status_code >= 500:
+            return response
+        forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        token = db.visitor_token(ANALYTICS_SALT, forwarded or request.remote_addr or "")
+        started = getattr(g, "t0", None)
+        ms = (time.perf_counter() - started) * 1000 if started else 0.0
+        args = ("GET", path, response.status_code, ms, response.calculate_content_length() or 0, token)
+        threading.Thread(target=_record_quietly, args=args, daemon=True).start()
+    except Exception:
+        pass
+    return response
+
+
+@app.before_request
+def _start_timer():
+    g.t0 = time.perf_counter()
+
+
+def _record_quietly(*args):
+    try:
+        db.record_access(*args)
+    except Exception:
+        pass
 
 
 @app.route("/admin/analytics")
@@ -862,21 +919,7 @@ def admin_analytics():
         row["bar_width"] = max(3, round(row["requests"] * 100 / peak))
     return render_template(
         "admin_analytics.html", analytics=analytics, days=days,
-        log_path=ACCESS_LOG_PATH, log_available=os.path.isfile(ACCESS_LOG_PATH),
     )
-
-
-@app.route("/admin/analytics/import", methods=["POST"])
-@require_admin
-def admin_analytics_import():
-    try:
-        result = db.import_access_log(ACCESS_LOG_PATH, ANALYTICS_SALT)
-    except OSError:
-        flash("The configured access log could not be read. Check DEVO_ACCESS_LOG on the server.")
-    else:
-        detail = f" {result['skipped']} incomplete line(s) were skipped." if result["skipped"] else ""
-        flash(f"Imported {result['imported']} new request(s).{detail}")
-    return redirect(url_for("admin_analytics", days=request.form.get("days", "30")))
 
 
 @app.route("/admin/contributors/add", methods=["POST"])
@@ -1253,14 +1296,16 @@ def contrib_week_publish(week_id):
             }
             slug = week["published_slug"] or make_slug_umum(start_date)
 
-        pdf_path = os.path.join(db.PDF_DIR, f"{slug}.pdf")
-        image_path = os.path.join(db.UPLOAD_DIR, f"{slug}_cover_" + secure_filename(pdf_cover.filename))
+        pdf_path = pdf_key(slug)
+        image_path = f"uploads/{slug}_cover_" + secure_filename(pdf_cover.filename)
         try:
-            pdf_cover.save(image_path)
-            if division == "ay":
-                pdf_buffer, _ = generate_pdf_from_data(parsed, image_path, current_bg_path())
-            else:
-                pdf_buffer, _ = generate_pdf_from_data_umum(parsed, image_path)
+            save_upload(pdf_cover, image_path)
+            with local_asset(image_path, None) as cover_local:
+                if division == "ay":
+                    with current_bg() as bg:
+                        pdf_buffer, _ = generate_pdf_from_data(parsed, cover_local, bg)
+                else:
+                    pdf_buffer, _ = generate_pdf_from_data_umum(parsed, cover_local)
             save_pdf_atomically(pdf_buffer, pdf_path)
         except (OSError, ValueError):
             _delete_file(image_path)

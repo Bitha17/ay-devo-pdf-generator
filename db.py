@@ -11,14 +11,16 @@ import os
 import json
 import sqlite3
 import hashlib
+import uuid
 import re
 from datetime import datetime, timezone, date
 from urllib.parse import urlsplit
 
 from content import parse_id_date
+import dbconn
+from storage import store, key_for, DATA_DIR
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")   # title images
 PDF_DIR = os.path.join(DATA_DIR, "pdfs")         # generated PDFs
 DB_PATH = os.path.join(DATA_DIR, "devo.db")
@@ -28,10 +30,8 @@ for d in (DATA_DIR, UPLOAD_DIR, PDF_DIR):
 
 
 def _connect():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.execute("PRAGMA busy_timeout = 10000")
-    conn.row_factory = sqlite3.Row
-    return conn
+    """SQLite file locally, or Turso when TURSO_DATABASE_URL is set."""
+    return dbconn.connect(DB_PATH)
 
 
 def init_db():
@@ -155,8 +155,8 @@ def init_db():
         if "version" not in draft_cols:
             conn.execute("ALTER TABLE day_drafts ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
 
-        # Access-log analytics deliberately retain no raw IP addresses or query
-        # strings.  The fingerprint makes repeated imports safe, while the
+        # Visit analytics deliberately retain no raw IP addresses or query
+        # strings.  The fingerprint is a random id, and the
         # salted visitor token allows approximate unique-visitor counts.
         conn.execute(
             """
@@ -279,11 +279,7 @@ def delete_by_slug(slug):
         conn.execute("DELETE FROM devotions WHERE slug = ?", (slug,))
     if row:
         for p in (row["pdf_path"], row["image_path"], row["hero_path"]):
-            if p and os.path.exists(p):
-                try:
-                    os.remove(p)
-                except OSError:
-                    pass
+            store.delete(key_for(p))
 
 
 # ------------------------------------------------------ contributors (writers/leads)
@@ -517,83 +513,25 @@ def publish_feedback(draft_id, feedback, status=None):
             )
 
 
-# ------------------------------------------------------ access-log analytics
-_ACCESS_LOG_PATTERN = re.compile(
-    r'^(?P<ip>\S+) \S+ \S+ \[(?P<timestamp>[^\]]+)\] '
-    r'"(?P<method>\S+) (?P<target>\S+)(?: \S+)?" '
-    r'(?P<status>\d{3}) (?P<size>\S+) "[^"]*" "[^"]*" "(?P<forwarded>[^"]*)" '
-    r'response-time=(?P<duration>[\d.]+)\s*$'
-)
+# ------------------------------------------------------ visit analytics
+def visitor_token(salt, client):
+    """Salted, truncated hash: approximate unique visitors, no raw IP kept."""
+    return hashlib.sha256(f"{salt}:{client}".encode("utf-8")).hexdigest()[:16]
 
 
-def _access_event_from_line(line, visitor_salt):
-    """Parse one PythonAnywhere access-log line without retaining its IP or query.
-
-    ``visitor_salt`` must be private and stable (the application's SECRET_KEY is
-    suitable).  The resulting token cannot be used to recover the address.
-    """
-    match = _ACCESS_LOG_PATTERN.match(line)
-    if not match:
-        return None
-    try:
-        timestamp = datetime.strptime(match["timestamp"], "%d/%b/%Y:%H:%M:%S %z")
-        path = urlsplit(match["target"]).path or "/"
-        forwarded = match["forwarded"].split(",")[0].strip()
-        visitor = forwarded or match["ip"]
-        return {
-            "occurred_at": timestamp.astimezone(timezone.utc).isoformat(),
-            "method": match["method"],
-            "path": path[:500],
-            "status": int(match["status"]),
-            "response_ms": round(float(match["duration"]) * 1000, 1),
-            "response_size": 0 if match["size"] == "-" else int(match["size"]),
-            "visitor_token": hashlib.sha256(
-                f"{visitor_salt}:{visitor}".encode("utf-8")
-            ).hexdigest()[:16],
-            "is_asset": int(path.startswith(("/static/", "/assets/", "/favicon"))),
-        }
-    except (OverflowError, ValueError):
-        return None
-
-
-def import_access_log(path, visitor_salt):
-    """Import a PythonAnywhere access log and return import counts.
-
-    The file may be imported repeatedly; its per-line fingerprint makes the
-    operation idempotent.  Invalid or incomplete lines are skipped so a log
-    being written while it is read does not break the dashboard.
-    """
-    imported = skipped = 0
-    # A busy browser can make two asset requests with exactly the same log
-    # line (including its second-level timestamp). Count repeats in this input
-    # so each one is kept; the same ordered log then still imports idempotently.
-    occurrences = {}
-    with open(path, "r", encoding="utf-8", errors="replace") as log_file, _connect() as conn:
-        for line in log_file:
-            raw_line = line.rstrip("\n")
-            event = _access_event_from_line(raw_line, visitor_salt)
-            if not event:
-                skipped += 1
-                continue
-            raw_fingerprint = hashlib.sha256(
-                f"{visitor_salt}:{raw_line}".encode("utf-8")
-            ).hexdigest()
-            occurrences[raw_fingerprint] = occurrences.get(raw_fingerprint, 0) + 1
-            event["fingerprint"] = hashlib.sha256(
-                f"{raw_fingerprint}:{occurrences[raw_fingerprint]}".encode("utf-8")
-            ).hexdigest()
-            cur = conn.execute(
-                """
-                INSERT OR IGNORE INTO access_events
-                    (fingerprint, occurred_at, method, path, status, response_ms,
-                     response_size, visitor_token, is_asset)
-                VALUES (:fingerprint, :occurred_at, :method, :path, :status, :response_ms,
-                        :response_size, :visitor_token, :is_asset)
-                """,
-                event,
-            )
-            imported += cur.rowcount
-    return {"imported": imported, "skipped": skipped}
+def record_access(method, path, status, response_ms, response_size, token, is_asset=False):
+    """Store one request (no IP, no query string)."""
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO access_events
+                (fingerprint, occurred_at, method, path, status, response_ms,
+                 response_size, visitor_token, is_asset)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (uuid.uuid4().hex, _now_iso(), method, (path or "/")[:500], int(status),
+             round(float(response_ms), 1), int(response_size or 0), token, int(bool(is_asset))),
+        )
 
 
 def access_analytics(days=30):
