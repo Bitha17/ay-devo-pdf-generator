@@ -1510,7 +1510,22 @@ def design_page():
 def design_sample(division):
     data, _ = _preview_data(_division_arg(division))
     day = data["days"][0]
-    return jsonify(day=day, week=data.get("week", ""), month=data.get("month", ""), period=data.get("period", ""), page=1)
+    return jsonify(day=day, title=data.get("title", ""), week=data.get("week", ""), month=data.get("month", ""), period=data.get("period", ""), page=1)
+
+
+@app.route("/admin/design/cover/<division>")
+@require_designer
+def design_cover(division):
+    """The newest devotion's cover image (or the default) for the editor canvas."""
+    _, image_key = _preview_data(_division_arg(division))
+    default_cover = os.path.join(BASE_DIR, FIXED_BG)
+    with local_asset(key_for(image_key), default_cover) as cover:
+        with open(cover, "rb") as fh:
+            blob = fh.read()
+    resp = make_response(blob)
+    resp.headers["Content-Type"] = "image/png" if blob[:4] == b"\x89PNG" else "image/jpeg"
+    resp.headers["Cache-Control"] = "private, max-age=60"
+    return resp
 
 
 @app.route("/admin/design/api/preview", methods=["POST"])

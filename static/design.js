@@ -17,7 +17,7 @@
     return n;
   };
 
-  var BINDS = ["day.date", "day.theme", "day.verse", "day.key_message", "day.m1", "day.m3", "day.m4",
+  var BINDS = ["title", "week", "month", "period", "day.date", "day.theme", "day.verse", "day.key_message", "day.m1", "day.m3", "day.m4",
     "day.context", "day.firman_kristus", "day.questions", "day.aplikasi", "day.note"];
   var ALIGNS = ["left", "center", "right", "justify"];
 
@@ -49,7 +49,7 @@
   // -------------------------------------------------------------- helpers
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function round(n) { return Math.round(n * 10) / 10; }
-  function pageObj() { return S.pg === 0 ? S.tpl.day : S.tpl.extra_pages[S.pg - 1]; }
+  function pageObj() { return S.pg === -1 ? S.tpl.cover : S.pg === 0 ? S.tpl.day : S.tpl.extra_pages[S.pg - 1]; }
   function elements() { return pageObj().elements; }
   function cur() { return S.sel >= 0 ? elements()[S.sel] : null; }
   function field(path) {
@@ -67,7 +67,8 @@
   }
   function imgUrl(ref) {
     if (ref === "bg") return "/static/bg.png";
-    if (!ref || ref === "cover") return "";
+    if (ref === "cover") return "/admin/design/cover/" + S.division;
+    if (!ref) return "";
     if (ref.indexOf("icons/") === 0) return "/assets/" + ref;
     return "/" + ref;
   }
@@ -90,7 +91,7 @@
   function restore(i) {
     if (i < 0 || i >= S.hist.length) return;
     S.hi = i; S.tpl = JSON.parse(S.hist[i]);
-    if (S.pg > (S.tpl.extra_pages || []).length) S.pg = 0;
+    if (S.pg > (S.tpl.extra_pages || []).length || (S.pg === -1 && !S.tpl.cover)) S.pg = 0;
     if (S.sel >= elements().length) S.sel = -1;
     full(); markDirty();
   }
@@ -253,9 +254,25 @@
   }
 
   // ---- pages: every day can span several pages (page 1 + extra pages)
+  function defaultCover() {
+    var T = function (id, bind, y, h, size, font, color) {
+      return { type: "text", id: id, bind: bind, x: 50, y: y, w: 495, h: h, font: font, size: size, color: color, align: "center", valign: "middle", fit: "area" };
+    };
+    return { background: { type: "image", ref: "cover" }, elements: [
+      T("title", "title", 560, 90, 34, "TitleFont", "#FFFFFF"),
+      T("week", "week", 660, 28, 16, "BodyFont-Bold", "#FFFFFF"),
+      T("period", "period", 690, 24, 13, "BodyFont", "#FFFFFF")] };
+  }
   function drawTabs() {
     var box = $("#pageTabs"); box.innerHTML = "";
     var n = 1 + (S.tpl.extra_pages || []).length;
+    box.appendChild(el_("button", { "class": S.pg === -1 ? "on" : "", title: S.tpl.cover ? "Edit the cover page" : "Design the cover page (currently just the cover image)", text: "Cover" + (S.tpl.cover ? "" : " ·"), onclick: function () {
+      if (!S.tpl.cover) {
+        if (!confirm("Design the cover page here? It starts as the cover image with the title on top; you can move, restyle or remove anything.")) return;
+        S.tpl.cover = defaultCover(); pushHistory();
+      }
+      S.pg = -1; S.sel = -1; full();
+    } }));
     for (var i = 0; i < n; i++) (function (i) {
       box.appendChild(el_("button", { "class": i === S.pg ? "on" : "", text: "Page " + (i + 1), onclick: function () { S.pg = i; S.sel = -1; full(); } }));
     })(i);
@@ -263,6 +280,10 @@
       S.tpl.extra_pages = S.tpl.extra_pages || [];
       S.tpl.extra_pages.push({ background: clone(S.tpl.day.background || { type: "none" }), elements: [] });
       S.pg = n; S.sel = -1; pushHistory(); full();
+    } }));
+    if (S.pg === -1) box.appendChild(el_("button", { "class": "danger", title: "Go back to a plain cover image", text: "Reset cover", onclick: function () {
+      if (!confirm("Remove the cover design and use the plain cover image again?")) return;
+      delete S.tpl.cover; S.pg = 0; S.sel = -1; pushHistory(); full();
     } }));
     if (S.pg > 0) box.appendChild(el_("button", { "class": "danger", title: "Remove this page", text: "Remove", onclick: function () {
       if (!confirm("Remove page " + (S.pg + 1) + " from every day?")) return;

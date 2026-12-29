@@ -43,6 +43,10 @@ class DesignApiTests(unittest.TestCase):
         j = self.admin.get("/admin/design/api/sample/ay").get_json()
         self.assertIn("day", j)
         self.assertEqual(self.anon.get("/admin/design/api/sample/ay").status_code, 401)
+        r = self.admin.get("/admin/design/cover/ay")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.mimetype.startswith("image/"))
+        self.assertEqual(self.anon.get("/admin/design/cover/ay").status_code, 302)
 
     def test_invalid_template_rejected(self):
         bad = templates_default.ay()

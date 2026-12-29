@@ -64,6 +64,17 @@ class MultiPageTests(unittest.TestCase):
         self.assertEqual(len(tpl["extra_pages"]), 1)
         self.assertEqual(self._pages(tpl), 5)  # cover + 2 days x 2 pages
 
+    def test_designed_cover(self):
+        import render
+        tpl = templates_default.ay()
+        tpl["cover"] = {"background": {"type": "image", "ref": "cover"},
+                        "elements": [{"type": "text", "id": "title", "x": 60, "y": 300, "w": 470, "h": 80,
+                                      "bind": "title", "size": 30, "color": "#FFFFFF"}]}
+        tpl = render.validate_template(tpl)
+        self.assertIn("cover", tpl)
+        self.assertEqual(self._pages(tpl), 3)  # still cover + 2 days
+        self.assertNotIn("cover", render.validate_template(templates_default.ay()))
+
     def test_too_many_extra_pages_rejected(self):
         import render
         tpl = templates_default.ay()

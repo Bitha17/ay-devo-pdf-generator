@@ -327,28 +327,35 @@ def render_pdf(template, data, cover_path, bg_path=None, title=None):
     c.setTitle(title or "Devotion")
     assets = {"bg": bg_path, "cover": cover_path}
     pages = [template["day"]] + list(template.get("extra_pages") or [])
-
-    # page 1: cover
-    if cover_path:
-        c.drawImage(cover_path, 0, 0, width=PAGE_W, height=PAGE_H)
-    c.showPage()
-
     base = {k: data.get(k, "") for k in ("week", "month", "period", "title")}
+
+    def paint(page_tpl, ctx):
+        bgspec = page_tpl.get("background", {"type": "none"})
+        if bgspec.get("type") == "image":
+            p = assets.get(bgspec.get("ref"), None) or _resolve_image(bgspec.get("ref", ""), assets)
+            if p:
+                c.drawImage(p, 0, 0, width=PAGE_W, height=PAGE_H)
+        elif bgspec.get("type") == "color":
+            c.saveState()
+            c.setFillColor(_color(bgspec.get("value"), "#FFFFFF"))
+            c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
+            c.restoreState()
+        draw_page(c, page_tpl.get("elements", []), ctx, assets)
+        c.showPage()
+
+    # page 1: cover — a designed page if the template has one, else the plain image
+    if template.get("cover"):
+        first = data["days"][0] if data.get("days") else {}
+        paint(template["cover"], dict(base, day=first, page=0))
+    else:
+        if cover_path:
+            c.drawImage(cover_path, 0, 0, width=PAGE_W, height=PAGE_H)
+        c.showPage()
+
     for n, day in enumerate(data["days"], start=1):
         ctx = dict(base, day=day, page=n)
         for page_tpl in pages:  # every day can span several pages
-            bgspec = page_tpl.get("background", {"type": "none"})
-            if bgspec.get("type") == "image":
-                p = assets.get(bgspec.get("ref"), None) or _resolve_image(bgspec.get("ref", ""), assets)
-                if p:
-                    c.drawImage(p, 0, 0, width=PAGE_W, height=PAGE_H)
-            elif bgspec.get("type") == "color":
-                c.saveState()
-                c.setFillColor(_color(bgspec.get("value"), "#FFFFFF"))
-                c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
-                c.restoreState()
-            draw_page(c, page_tpl.get("elements", []), ctx, assets)
-            c.showPage()
+            paint(page_tpl, ctx)
     c.save()
     buf.seek(0)
     return buf
@@ -421,6 +428,8 @@ def validate_template(tpl):
            "division": tpl.get("division", ""), "day": _clean_page(tpl["day"])}
     if extra:
         out["extra_pages"] = [_clean_page(p) for p in extra]
+    if tpl.get("cover"):
+        out["cover"] = _clean_page(tpl["cover"])
     return out
 
 
