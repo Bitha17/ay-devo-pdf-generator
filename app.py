@@ -439,6 +439,50 @@ def admin_cards(slug):
                            endpoint="card_ay" if dev["division"] == "ay" else "card_umum")
 
 
+@app.route("/manifest.webmanifest")
+def web_manifest():
+    """Lets readers install the site to their home screen."""
+    umum = request.args.get("d") == "umum"
+    body = {
+        "name": "Meditasi Firman" if umum else "AbbaYouth Devotion",
+        "short_name": "Meditasi" if umum else "AY Devo",
+        "start_url": "/umum" if umum else "/",
+        "scope": "/", "display": "standalone",
+        "background_color": "#2B3A2F" if umum else "#1F2A44",
+        "theme_color": "#2B3A2F" if umum else "#1F2A44",
+        "icons": [{"src": url_for("static", filename="favicon.png"), "sizes": "192x192", "type": "image/png"}],
+    }
+    resp = make_response(json.dumps(body))
+    resp.headers["Content-Type"] = "application/manifest+json"
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@app.route("/sw.js")
+def service_worker():
+    """Network-first with an offline fallback to pages the reader already opened."""
+    js = """
+const CACHE = 'devo-v1';
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(
+  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;
+  if (/^\\/(admin|contrib|login|logout|healthz)/.test(u.pathname) || u.pathname.endsWith('.pdf') || u.pathname.includes('/card/')) return;
+  e.respondWith(fetch(r).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
+    return res;
+  }).catch(() => caches.match(r).then(hit => hit || (r.mode === 'navigate' ? caches.match('/') : Response.error()))));
+});
+"""
+    resp = make_response(js)
+    resp.headers["Content-Type"] = "application/javascript"
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
 @app.route("/archive")
 def archive():
     q = request.args.get("q", "").strip()[:100]

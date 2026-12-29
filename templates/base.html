@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#204170">
 <title>{% block title %}AbbaYouth Devotion{% endblock %}</title>
 <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1F2A44">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='favicon.png') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script>
@@ -16,6 +18,7 @@
     document.documentElement.setAttribute("data-theme", saved || sys);
   })();
 </script>
+<script>if('serviceWorker' in navigator && !/^\/(admin|contrib)/.test(location.pathname)) navigator.serviceWorker.register('/sw.js');</script>
 </head>
 <body>
 <div class="topbar">

@@ -369,3 +369,16 @@ class ReaderCardLinkTests(unittest.TestCase):
             self.assertIn(f'data-card="/d/{slug}/card/0.png"', html)
         finally:
             db.delete_by_slug(slug)
+
+
+class PwaTests(unittest.TestCase):
+    def test_manifest_and_service_worker(self):
+        c = A.app.test_client()
+        m = c.get("/manifest.webmanifest?d=umum")
+        self.assertEqual(m.status_code, 200)
+        self.assertEqual(m.get_json()["start_url"], "/umum")
+        self.assertEqual(c.get("/manifest.webmanifest").get_json()["start_url"], "/")
+        sw = c.get("/sw.js")
+        self.assertEqual(sw.status_code, 200)
+        self.assertIn("javascript", sw.content_type)
+        self.assertIn("/manifest.webmanifest", c.get("/").data.decode())
