@@ -34,6 +34,7 @@
   <input type="hidden" id="verse_main" name="verse" value="{{ draft.verse }}">
   <div class="versepicker" data-target="verse_main"></div>
   <button type="button" class="iconbtn" id="previewVerse" style="margin:6px 0">Lihat teks ayat</button>
+  <p class="sub" id="verseUses" style="margin:0 0 8px" hidden></p>
 
   {% if division == "ay" %}
   <label>M1 (opening prayer prompt)</label>
@@ -149,10 +150,25 @@
   (function () {
     var b = document.getElementById("previewVerse"), v = document.getElementById("verse_main");
     if (!b || !v) return;
-    b.addEventListener("click", function () {
-      if (!v.value.trim()) { alert("Pilih ayat dulu."); b.dataset.ref = ""; return; }
+    var uses = document.getElementById("verseUses");
+    function showUses() {
+      uses.hidden = true;
+      if (!v.value.trim()) return;
+      fetch("{{ url_for('contrib_verse_uses') }}?verse=" + encodeURIComponent(v.value), { credentials: "same-origin" })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.uses.length) return;
+          uses.innerHTML = "Ayat ini pernah dipakai: " + j.uses.map(function (u) {
+            return '<a href="' + u.url + '" target="_blank" rel="noopener">' + u.title.replace(/[<>&"]/g, "") + (u.theme ? " – " + u.theme.replace(/[<>&"]/g, "") : "") + "</a>";
+          }).join("; ");
+          uses.hidden = false;
+        }).catch(function () {});
+    }
+    b.addEventListener("click", function (e) {
+      if (!v.value.trim()) { e.stopPropagation(); alert("Pilih ayat dulu."); return; }
       b.dataset.ref = v.value;
+      showUses();
     });
+    showUses();
     b.classList.add("versebtn");
   })();
 </script>

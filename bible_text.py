@@ -64,3 +64,28 @@ def verse_text(reference, version="tb", limit=1):
     except Exception:
         return ""
     return " ".join(p for p in parts if p)
+
+
+def _verse_set(reference):
+    return {(b.lower(), c, v) for b, c, vs in parse_refs(reference or "") for v in vs}
+
+
+def refs_overlap(a, b):
+    """True if two reference strings share at least one verse (same book and chapter)."""
+    return bool(_verse_set(a) & _verse_set(b))
+
+
+def previous_uses(devs, reference, limit=4):
+    """[(devotion, day)] where a day's verse overlaps `reference`; newest first as given."""
+    mine = _verse_set(reference)
+    if not mine:
+        return []
+    out = []
+    for dev in devs:
+        for day in (dev.get("data") or {}).get("days", []):
+            if mine & _verse_set(day.get("verse")):
+                out.append((dev, day))
+                break
+        if len(out) >= limit:
+            break
+    return out

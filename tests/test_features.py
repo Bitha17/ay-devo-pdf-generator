@@ -414,3 +414,16 @@ class WriterPreviewTests(unittest.TestCase):
         body = r.data.decode()
         self.assertIn("Before submitting", body)
         self.assertIn("add the day", body)
+
+
+class PreviousUseTests(unittest.TestCase):
+    def test_overlap_and_previous_uses(self):
+        import bible_text as b
+        self.assertTrue(b.refs_overlap("Yohanes 3:16", "Yohanes 3:14-17"))
+        self.assertFalse(b.refs_overlap("Yohanes 3:16", "Yohanes 13:16"))
+        self.assertFalse(b.refs_overlap("Yohanes 3:16", "Matius 3:16"))
+        devs = [{"slug": "a", "data": {"days": [{"verse": "Mazmur 23:1"}, {"verse": "Yoh 3:16"}]}},
+                {"slug": "b", "data": {"days": [{"verse": "Yohanes 3:16-18", "theme": "x"}]}}]
+        got = b.previous_uses(devs, "Yohanes 3:16")
+        self.assertEqual([d["slug"] for d, _ in got], ["b"])      # "Yoh" abbreviation is a different book token
+        self.assertEqual(b.previous_uses(devs, "nonsense"), [])

@@ -1562,6 +1562,19 @@ def contrib_day_assign(draft_id):
     return redirect(url_for("contrib_week", week_id=draft["week_id"]))
 
 
+@app.route("/contrib/verse-uses")
+@require_contributor
+def contrib_verse_uses():
+    """Earlier published devotions (in the writer's own division) that used the same verse."""
+    import bible_text
+    division = session.get("contrib_division", "umum")
+    hits = bible_text.previous_uses(db.list_published(division), request.args.get("verse", ""))
+    prefix = "/d/" if division == "ay" else "/umum/d/"
+    return jsonify(uses=[{"title": dev.get("title") or dev.get("period") or dev["slug"],
+                          "date": day.get("date", ""), "theme": day.get("theme", ""),
+                          "url": prefix + dev["slug"]} for dev, day in hits])
+
+
 @app.route("/contrib/day/<int:draft_id>", methods=["GET", "POST"])
 @require_contributor
 def contrib_day(draft_id):
