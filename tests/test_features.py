@@ -266,3 +266,22 @@ class ReuseTests(unittest.TestCase):
         self.assertEqual(days[0]["status"], "submitted")
         self.assertEqual(days[0]["questions"][0]["text"], "q1 (Yoh 1:1)")
         self.assertIsNotNone(A.week_day_specs("ay", date(2034, 2, 6))[1])
+
+
+class BoardTests(unittest.TestCase):
+    def test_stage_priority(self):
+        s = lambda *x: A.week_stage([{"status": v} for v in x], None)[0]
+        self.assertEqual(s("approved", "submitted", "unassigned"), "review")
+        self.assertEqual(s("approved", "unassigned"), "unwritten")
+        self.assertEqual(s("approved", "draft"), "drafting")
+        self.assertEqual(s("approved", "approved"), "ready")
+        self.assertEqual(A.week_stage([{"status": "approved"}], "slug")[0], "published")
+
+    def test_board_requires_admin_and_renders(self):
+        c = A.app.test_client()
+        self.assertEqual(c.get("/admin/board").status_code, 302)
+        with c.session_transaction() as s:
+            s["admin"] = True
+        r = c.get("/admin/board")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"Week board", r.data)

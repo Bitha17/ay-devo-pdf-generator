@@ -741,6 +741,48 @@ def _theme_division(value):
     return "umum" if value == "umum" else "ay"
 
 
+def week_stage(days, published):
+    """Single status label for a week, most urgent first."""
+    st = [d["status"] for d in days]
+    if published:
+        return "published", "Published"
+    if "submitted" in st:
+        return "review", "In review"
+    if "unassigned" in st:
+        return "unwritten", "Needs writers"
+    if any(s in ("draft", "changes_requested") for s in st):
+        return "drafting", "Drafting"
+    return "ready", "Ready to publish"
+
+
+def board_rows():
+    rows = []
+    for division in ("ay", "umum"):
+        for w in db.list_weeks(division)[:12]:
+            days = db.list_day_drafts(w["id"])
+            key, label = week_stage(days, w["published_slug"])
+            rows.append({
+                "week": w, "division": division, "stage": key, "label": label,
+                "total": len(days), "approved": sum(d["status"] == "approved" for d in days),
+                "submitted": sum(d["status"] == "submitted" for d in days),
+                "unclaimed": sum(d["status"] == "unassigned" for d in days),
+                "deadline": deadline_info(w),
+            })
+    order = {"review": 0, "unwritten": 1, "drafting": 2, "ready": 3, "published": 4}
+    rows.sort(key=lambda r: (order[r["stage"]], r["week"]["start_date"]))
+    return rows
+
+
+@app.route("/admin/board")
+def admin_board():
+    """One screen for every week across AY and Umum, urgent first."""
+    if not session.get("admin"):
+        return redirect(url_for("login", mode="super", next=request.path))
+    rows = board_rows()
+    needs = sum(r["submitted"] for r in rows if r["stage"] != "published")
+    return render_template("admin_board.html", rows=rows, needs_review=needs)
+
+
 @app.route("/admin/themes", methods=["GET", "POST"])
 def admin_themes():
     """Sermon/meditation themes per week, shown to writers and leads."""

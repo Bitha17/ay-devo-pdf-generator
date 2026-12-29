@@ -1,0 +1,22 @@
+{% extends "base_umum.html" %}
+{% block title %}Week board{% endblock %}
+{% block content %}
+<div class="contrib-heading">
+  <div><p class="eyebrow">All divisions</p><h2>Week board</h2></div>
+  <a class="iconbtn" href="{{ url_for('admin') }}">← Admin</a>
+</div>
+{% if needs_review %}<p class="flash"><strong>{{ needs_review }}</strong> day{% if needs_review != 1 %}s are{% else %} is{% endif %} waiting for review.</p>{% endif %}
+{% if not rows %}<div class="empty-state"><strong>No weeks yet.</strong></div>{% else %}
+<div class="week-card-list">
+{% for r in rows %}
+  <article class="week-card">
+    <a class="week-card-main" href="{{ url_for('contrib_week', week_id=r.week.id) }}">
+      <span>{{ 'AY' if r.division == 'ay' else 'Umum' }} · week of {{ r.week.start_date }}</span>
+      <strong>{{ r.label }} — {{ r.approved }}/{{ r.total }} approved</strong>
+      <small>{% if r.submitted %}{{ r.submitted }} waiting for review{% endif %}{% if r.submitted and r.unclaimed %} · {% endif %}{% if r.unclaimed %}{{ r.unclaimed }} with no writer{% endif %}{% if r.deadline %}{% if r.submitted or r.unclaimed %} · {% endif %}{{ r.deadline.label }}{% endif %}</small>
+    </a>
+    <div class="week-progress"><i style="width:{{ (r.approved * 100 / r.total)|round if r.total else 0 }}%"></i></div>
+  </article>
+{% endfor %}
+</div>{% endif %}
+{% endblock %}
