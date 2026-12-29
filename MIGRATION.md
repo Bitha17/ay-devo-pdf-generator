@@ -44,3 +44,10 @@ the new code creates the contributor/draft/analytics tables on first start via `
 User wants everything free with no card on file; R2 asks for a card. Files go into Turso
 (`DEVO_STORAGE=db`, table `files`; 86 files = 74 MB, free quota ~5 GB). Move files with
 `scripts/upload_files.py` (replaces upload_to_r2.py). Need a periodic export as backup.
+
+## Turso gotcha: one process, writers take turns (found 2026-12-29)
+A Turso write transaction stays open across several network round trips; a second concurrent
+writer blocks ~10 s, then fails with SQLITE_BUSY and its write is lost. `dbconn.py` therefore
+serialises writers with a process-wide lock (reads are not blocked). This only works with ONE
+server process: run gunicorn with `--workers 1 --threads 4` (never several workers).
+Measured from Jakarta to Singapore: ~40 ms per query, pages 200-330 ms, PDF 350-420 ms.

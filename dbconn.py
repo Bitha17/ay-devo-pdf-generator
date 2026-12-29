@@ -15,6 +15,13 @@ the SQLite file at ``path`` is used.
 import os
 import re
 import sqlite3
+import threading
+
+# Turso keeps a write transaction open across several network round trips, and a
+# second concurrent writer then waits ~10 s and fails.  Writers therefore take
+# turns inside this process (run the app as ONE process; use threads).
+_WRITE_LOCK = threading.RLock()
+_READ_ONLY = ("SELECT", "PRAGMA")
 
 _NAMED = re.compile(r":([A-Za-z_][A-Za-z0-9_]*)")
 
@@ -65,10 +72,24 @@ class Connection:
     def __init__(self, raw, remote):
         self._raw = raw
         self.remote = remote
+        self._holds_lock = False
+
+    def _acquire_for_write(self, sql):
+        if self.remote and not self._holds_lock:
+            words = sql.lstrip().split(None, 1)
+            if not words or words[0].upper() not in _READ_ONLY:
+                _WRITE_LOCK.acquire()
+                self._holds_lock = True
+
+    def _release(self):
+        if self._holds_lock:
+            self._holds_lock = False
+            _WRITE_LOCK.release()
 
     def execute(self, sql, params=()):
         if isinstance(params, dict):
             sql, params = _positional(sql, params)
+        self._acquire_for_write(sql)
         try:
             return Cursor(self._raw.execute(sql, tuple(params)))
         except ValueError as error:  # libsql reports constraint errors this way
@@ -77,16 +98,23 @@ class Connection:
             raise
 
     def commit(self):
-        self._raw.commit()
+        try:
+            self._raw.commit()
+        finally:
+            self._release()
 
     def rollback(self):
-        self._raw.rollback()
+        try:
+            self._raw.rollback()
+        finally:
+            self._release()
 
     def close(self):
         try:
             self._raw.close()
         except Exception:
             pass
+        self._release()
 
     def __enter__(self):
         return self
