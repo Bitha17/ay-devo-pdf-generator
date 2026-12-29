@@ -355,3 +355,17 @@ class ProgressScriptTests(unittest.TestCase):
     def test_readers_include_progress_script(self):
         c = A.app.test_client()
         self.assertEqual(c.get("/static/progress.js").status_code, 200)
+
+
+class ReaderCardLinkTests(unittest.TestCase):
+    def test_reader_exposes_card_url(self):
+        from datetime import datetime, timezone
+        db.init_db()
+        parsed = {"title": "T", "week": "", "month": "", "period": "", "days": [{"date": "Minggu, 1 Jan", "theme": "x", "verse": ""}]}
+        slug = f"ay-rc-{db._now_iso()}"
+        db.upsert_devotion(slug, "T", "", "", "", datetime(2020, 1, 1, tzinfo=timezone.utc), parsed, "x.pdf", "", "", division="ay")
+        try:
+            html = A.app.test_client().get(f"/d/{slug}").data.decode()
+            self.assertIn(f'data-card="/d/{slug}/card/0.png"', html)
+        finally:
+            db.delete_by_slug(slug)

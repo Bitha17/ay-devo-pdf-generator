@@ -24,7 +24,7 @@
 </div>
 
 <div id="webview">
-<div class="daynav" id="daynav">
+<div class="daynav" id="daynav" data-card="{{ url_for('card_ay', slug=dev.slug, index=0) }}">
   {% for day in d.days %}
     <button data-day="{{ loop.index0 }}" class="{% if loop.index0 == active_index %}active{% endif %}">
       {{ day.date.split(',')[0] }}

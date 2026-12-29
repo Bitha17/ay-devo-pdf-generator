@@ -43,11 +43,30 @@
     b.style.cssText = "display:block;margin:18px auto 4px";
     b.addEventListener("click", function () {
       var m = load(), set = m["d:" + slug] || {}, i = day.dataset.day;
-      if (set[i]) { delete set[i]; delete m[dayKey(new Date())]; }
-      else { set[i] = 1; m[dayKey(new Date())] = 1; }
+      var today = dayKey(new Date()), marks = m["t:" + today] || {}, id = slug + "#" + i;
+      if (set[i]) { delete set[i]; delete marks[id]; }
+      else { set[i] = 1; marks[id] = 1; }
+      if (Object.keys(marks).length) { m["t:" + today] = marks; m[today] = 1; } else { delete m["t:" + today]; delete m[today]; }
       m["d:" + slug] = set; save(m); paint();
     });
     card.appendChild(b);
+    var cardUrl = slugEl.dataset.card;
+    if (cardUrl) {
+      var s = document.createElement("a");
+      s.className = "iconbtn"; s.style.cssText = "display:block;width:max-content;margin:6px auto 0";
+      s.textContent = "Bagikan kartu";
+      s.href = cardUrl.replace(/\/0\.png$/, "/" + day.dataset.day + ".png") + "?dl=1";
+      s.addEventListener("click", function (ev) {
+        if (!navigator.share || !navigator.canShare) return;       // fall back to plain download
+        ev.preventDefault();
+        fetch(s.href.replace("?dl=1", "")).then(function (r) { return r.blob(); }).then(function (blob) {
+          var file = new File([blob], "kartu.png", { type: "image/png" });
+          if (navigator.canShare({ files: [file] })) return navigator.share({ files: [file] });
+          location.href = s.href;
+        }).catch(function () { location.href = s.href; });
+      });
+      card.appendChild(s);
+    }
   });
   paint();
 })();
