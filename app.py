@@ -394,6 +394,48 @@ def devotion(slug):
     )
 
 
+def _card_response(dev, index, division):
+    days = dev["data"].get("days") or []
+    if dev["division"] != division or not (0 <= index < len(days)):
+        abort(404)
+    if not is_published(dev) and not can_manage_division(division):
+        abort(404)
+    import cards
+    resp = make_response(cards.day_card(division, days[index]))
+    resp.headers["Content-Type"] = "image/png"
+    resp.headers["Cache-Control"] = "public, max-age=300"
+    if request.args.get("dl"):
+        resp.headers["Content-Disposition"] = f'attachment; filename="{dev["slug"]}-{index + 1}.png"'
+    return resp
+
+
+@app.route("/d/<slug>/card/<int:index>.png")
+def card_ay(slug, index):
+    dev = db.get_by_slug(slug, include_unpublished=bool(session.get("admin") or current_contributor()))
+    if not dev:
+        abort(404)
+    return _card_response(dev, index, "ay")
+
+
+@app.route("/umum/d/<slug>/card/<int:index>.png")
+def card_umum(slug, index):
+    dev = db.get_by_slug(slug, include_unpublished=bool(session.get("admin") or current_contributor()))
+    if not dev:
+        abort(404)
+    return _card_response(dev, index, "umum")
+
+
+@app.route("/admin/cards/<slug>")
+def admin_cards(slug):
+    dev = db.get_by_slug(slug, include_unpublished=True)
+    if not dev:
+        abort(404)
+    if not can_manage_division(dev["division"]):
+        return redirect(url_for("login", mode="super", next=request.path))
+    return render_template("admin_cards.html", dev=dev, days=dev["data"].get("days") or [],
+                           endpoint="card_ay" if dev["division"] == "ay" else "card_umum")
+
+
 @app.route("/archive")
 def archive():
     q = request.args.get("q", "").strip()[:100]

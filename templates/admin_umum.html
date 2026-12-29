@@ -140,6 +140,7 @@ Selasa | 8 September 2026
     <a class="iconbtn" href="{{ url_for('admin_umum_edit', slug=dev.slug) }}">Edit</a>
     <a class="iconbtn" href="{{ url_for('devotion_umum', slug=dev.slug) }}" target="_blank">Preview</a>
     <a class="iconbtn" href="{{ url_for('devotion_umum_pdf', slug=dev.slug) }}" target="_blank">PDF</a>
+    <a class="iconbtn" href="{{ url_for('admin_cards', slug=dev.slug) }}" title="Square share images per day">Cards</a>
     <a class="iconbtn" href="{{ url_for('admin_reuse', slug=dev.slug) }}" title="Start a new week from this devotion">Reuse</a>
     <button type="button" class="iconbtn" data-copy-url="{{ url_for('admin_announce', slug=dev.slug) }}" title="Copy a ready-to-paste WhatsApp announcement">Copy WA</button>
     <a class="iconbtn" href="{{ url_for('admin_umum_download', slug=dev.slug) }}">Download</a>

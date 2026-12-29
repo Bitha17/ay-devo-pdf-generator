@@ -308,3 +308,28 @@ class StatsTests(unittest.TestCase):
         with c.session_transaction() as s:
             s["admin"] = True
         self.assertEqual(c.get("/admin/stats?months=6").status_code, 200)
+
+
+class CardTests(unittest.TestCase):
+    def test_card_png_and_access(self):
+        from datetime import datetime, timezone
+        db.init_db()
+        parsed = {"title": "T", "week": "", "month": "", "period": "", "days": [
+            {"date": "Minggu, 1 Jan", "theme": "Kasih yang tidak berkesudahan " * 3, "verse": "Yohanes 3:16 " * 20}]}
+        slug = f"ay-card-{db._now_iso()}"
+        db.upsert_devotion(slug, "T", "", "", "", datetime(2020, 1, 1, tzinfo=timezone.utc), parsed, "x.pdf", "", "", division="ay")
+        fut = f"ay-card-future-{db._now_iso()}"
+        db.upsert_devotion(fut, "T", "", "", "", datetime(2099, 1, 1, tzinfo=timezone.utc), parsed, "x.pdf", "", "", division="ay")
+        c = A.app.test_client()
+        r = c.get(f"/d/{slug}/card/0.png")
+        self.assertEqual((r.status_code, r.data[:4]), (200, b"\x89PNG"))
+        self.assertEqual(c.get(f"/d/{slug}/card/5.png").status_code, 404)
+        self.assertEqual(c.get(f"/umum/d/{slug}/card/0.png").status_code, 404)
+        self.assertEqual(c.get(f"/d/{fut}/card/0.png").status_code, 404)
+        self.assertEqual(c.get(f"/admin/cards/{slug}").status_code, 302)
+        with c.session_transaction() as s:
+            s["admin"] = True
+        self.assertEqual(c.get(f"/admin/cards/{slug}").status_code, 200)
+        self.assertEqual(c.get(f"/d/{fut}/card/0.png").status_code, 200)
+        db.delete_by_slug(fut)
+        db.delete_by_slug(slug)

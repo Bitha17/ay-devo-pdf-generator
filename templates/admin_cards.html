@@ -1,0 +1,18 @@
+{% extends "base_umum.html" %}
+{% block title %}Share cards{% endblock %}
+{% block content %}
+<div class="contrib-heading">
+  <div><p class="eyebrow">{{ 'AY' if dev.division == 'ay' else 'Umum' }}</p><h2>Share cards</h2></div>
+  <a class="iconbtn" href="{{ url_for('admin' if dev.division == 'ay' else 'admin_umum') }}">← Back</a>
+</div>
+<p class="sub">Square images (theme + verse) for Instagram or WhatsApp status. Tap Download, or long-press to save.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px">
+{% for day in days %}
+  <figure style="margin:0">
+    <img loading="lazy" style="width:100%;border-radius:10px" alt="{{ day.theme }}" src="{{ url_for(endpoint, slug=dev.slug, index=loop.index0) }}">
+    <figcaption style="display:flex;justify-content:space-between;margin-top:6px"><span>{{ day.date }}</span>
+      <a class="iconbtn" href="{{ url_for(endpoint, slug=dev.slug, index=loop.index0, dl=1) }}">Download</a></figcaption>
+  </figure>
+{% endfor %}
+</div>
+{% endblock %}
