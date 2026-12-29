@@ -641,6 +641,41 @@ def admin_edit_save(slug):
     return redirect(url_for("admin"))
 
 
+def announcement_text(dev, base_url):
+    """Copy-paste WhatsApp message for a devotion week."""
+    is_umum = dev["division"] == "umum"
+    path = f"/umum/d/{dev['slug']}" if is_umum else f"/d/{dev['slug']}"
+    days = (dev.get("data") or {}).get("days", [])
+    lines = [f"*{'Meditasi Firman' if is_umum else 'AbbaYouth Devotion'}* — {dev.get('week') or ''} {dev.get('period') or ''}".replace("  ", " ").strip()]
+    if dev.get("title"):
+        lines.append(f"_{dev['title']}_")
+    lines.append("")
+    for day in days:
+        theme = (day.get("theme") or "").strip()
+        verse = (day.get("verse") or "").strip()
+        bit = f"• {day.get('date', '').strip()}"
+        if theme:
+            bit += f": {theme}"
+        if verse:
+            bit += f" ({verse})"
+        lines.append(bit)
+    lines += ["", "Baca di sini:", base_url.rstrip("/") + path, "PDF:", base_url.rstrip("/") + path + "/pdf"]
+    return "\n".join(lines)
+
+
+@app.route("/admin/announce/<slug>")
+def admin_announce(slug):
+    dev = db.get_by_slug(slug, include_unpublished=True)
+    if not dev:
+        abort(404)
+    if not (session.get("admin") or can_manage_division(dev["division"])):
+        return redirect(url_for("login", mode="super", next=request.path))
+    resp = make_response(announcement_text(dev, request.url_root))
+    resp.headers["Content-Type"] = "text/plain; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.route("/admin/delete/<slug>", methods=["POST"])
 @require_content_admin("ay")
 def admin_delete(slug):

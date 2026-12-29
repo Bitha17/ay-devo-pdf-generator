@@ -127,6 +127,7 @@ ________________</pre>
     <a class="iconbtn" href="{{ url_for('admin_edit', slug=dev.slug) }}">Edit</a>
     <a class="iconbtn" href="{{ url_for('devotion', slug=dev.slug) }}" target="_blank">Preview</a>
     <a class="iconbtn" href="{{ url_for('devotion_pdf', slug=dev.slug) }}" target="_blank">PDF</a>
+    <button type="button" class="iconbtn" data-copy-url="{{ url_for('admin_announce', slug=dev.slug) }}" title="Copy a ready-to-paste WhatsApp announcement">Copy WA</button>
     <a class="iconbtn" href="{{ url_for('admin_download', slug=dev.slug) }}">Download</a>
     <form method="post" action="{{ url_for('admin_delete', slug=dev.slug) }}"
           onsubmit="return confirm('Delete {{ dev.slug }}?')">
