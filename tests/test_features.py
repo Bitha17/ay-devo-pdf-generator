@@ -382,3 +382,35 @@ class PwaTests(unittest.TestCase):
         self.assertEqual(sw.status_code, 200)
         self.assertIn("javascript", sw.content_type)
         self.assertIn("/manifest.webmanifest", c.get("/").data.decode())
+
+
+class SubmissionCheckTests(unittest.TestCase):
+    def test_collects_all_problems(self):
+        p = A.submission_problems("ay", "", "", "", "", [{"text": "q", "verse": ""}])
+        self.assertEqual(len(p), 4)
+        self.assertIn("add the day's theme", p)
+        self.assertEqual(A.submission_problems("ay", "T", "Yoh 3:16", "ctx", "", [{"text": "q", "verse": "Yoh 1:1"}]), [])
+        self.assertEqual(A.submission_problems("umum", "T", "Yoh 3:16", "", "firman", [{"text": "q", "verse": ""}]), [])
+        self.assertTrue(A.submission_problems("umum", "T", "Yoh 3:16", "c", "", []))
+
+
+class WriterPreviewTests(unittest.TestCase):
+    def test_day_editor_has_verse_preview_and_submit_checklist(self):
+        from datetime import date
+        from werkzeug.security import generate_password_hash
+        db.init_db()
+        em = f"wp{db._now_iso()}@x.test"
+        db.create_contributor("W", em, generate_password_hash("pw-12345-pw"), "writer", "ay")
+        w = db.get_contributor_by_email(em)
+        wid = db.create_week(date(2036, 6, 1), [("Minggu", "1 Jun")], division="ay")
+        day = db.list_day_drafts(wid)[0]["id"]
+        db.claim_draft(day, w["id"])
+        c = A.app.test_client()
+        c.post("/login", data={"mode": "contributor", "email": em, "password": "pw-12345-pw"})
+        html = c.get(f"/contrib/day/{day}").data.decode()
+        self.assertIn("previewVerse", html)
+        self.assertIn("verseSheet", html)
+        r = c.post(f"/contrib/day/{day}", data={"action": "submit", "theme": "", "verse": "", "version": "1"}, follow_redirects=True)
+        body = r.data.decode()
+        self.assertIn("Before submitting", body)
+        self.assertIn("add the day", body)

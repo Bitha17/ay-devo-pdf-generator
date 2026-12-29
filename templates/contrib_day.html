@@ -33,6 +33,7 @@
   <label>Bible reference (Ayat Bacaan)</label>
   <input type="hidden" id="verse_main" name="verse" value="{{ draft.verse }}">
   <div class="versepicker" data-target="verse_main"></div>
+  <button type="button" class="iconbtn" id="previewVerse" style="margin:6px 0">Lihat teks ayat</button>
 
   {% if division == "ay" %}
   <label>M1 (opening prayer prompt)</label>
@@ -132,6 +133,29 @@
 
 {% block scripts %}
 {% if writer_can_edit %}
+<div id="verseSheet" class="versesheet" hidden>
+  <div class="versesheet-backdrop" data-close></div>
+  <div class="versesheet-panel">
+    <div class="versesheet-head">
+      <strong id="verseTitle"></strong>
+      <select id="verseVersion" class="verseversion" aria-label="Versi Alkitab"></select>
+      <button type="button" class="versesheet-close" data-close aria-label="Tutup">✕</button>
+    </div>
+    <div id="verseBody" class="versesheet-body"></div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='bible.js') }}"></script>
+<script>
+  (function () {
+    var b = document.getElementById("previewVerse"), v = document.getElementById("verse_main");
+    if (!b || !v) return;
+    b.addEventListener("click", function () {
+      if (!v.value.trim()) { alert("Pilih ayat dulu."); b.dataset.ref = ""; return; }
+      b.dataset.ref = v.value;
+    });
+    b.classList.add("versebtn");
+  })();
+</script>
 <script src="{{ url_for('static', filename='bible_books.js') }}"></script>
 <script src="{{ url_for('static', filename='versepicker.js') }}"></script>
 <script src="{{ url_for('static', filename='richtext.js') }}"></script>

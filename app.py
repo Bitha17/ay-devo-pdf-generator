@@ -1481,6 +1481,22 @@ def contrib_week_message(week_id, kind):
     return resp
 
 
+def submission_problems(division, theme, verse, context, firman, questions):
+    """Everything wrong with a day at once, so the writer fixes it in one go."""
+    problems = []
+    if not theme.strip():
+        problems.append("add the day's theme")
+    if not verse.strip():
+        problems.append("choose the day's reference verse")
+    if not context.strip() and not firman.strip():
+        problems.append("write the Konteks or the Firman Kristus section")
+    if not any(q["text"] for q in questions):
+        problems.append("add at least one Pertanyaan")
+    if division == "ay" and any(q["text"] and not q["verse"] for q in questions):
+        problems.append("choose a reference verse for every Pertanyaan")
+    return problems
+
+
 @app.route("/contrib/day/<int:draft_id>/claim", methods=["POST"])
 @require_contributor
 def contrib_day_claim(draft_id):
@@ -1596,14 +1612,12 @@ def contrib_day(draft_id):
             aplikasi = [a.strip() for a in request.form.get("aplikasi", "").splitlines() if a.strip()]
 
             if action == "submit":
-                if not verse:
-                    flash("Choose the day's reference verse before submitting.")
+                problems = submission_problems(division, request.form.get("theme", ""), verse,
+                                               request.form.get("context", ""),
+                                               request.form.get("firman_kristus", ""), questions)
+                if problems:
+                    flash("Before submitting: " + "; ".join(problems) + ".")
                     return redirect(url_for("contrib_day", draft_id=draft_id))
-                if division == "ay":
-                    missing = [q for q in questions if q["text"] and not q["verse"]]
-                    if missing:
-                        flash("Choose a reference verse for every Pertanyaan before submitting.")
-                        return redirect(url_for("contrib_day", draft_id=draft_id))
 
             new_status = "submitted" if action == "submit" else draft["status"]
             if new_status == "unassigned":
