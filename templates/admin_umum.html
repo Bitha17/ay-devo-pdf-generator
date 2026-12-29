@@ -8,6 +8,7 @@
     <a class="iconbtn" href="{{ url_for('admin_analytics') }}">Analytics</a>
     <a class="iconbtn" href="{{ url_for('design_page', division='umum') }}">PDF design</a>
     <a class="iconbtn" href="{{ url_for('admin') }}">AY admin</a>
+    <a class="iconbtn" href="{{ url_for('admin_backup_json') }}" title="Download all devotion data as JSON">Backup</a>
     <a class="iconbtn" href="{{ url_for('admin_logout') }}">Log out</a>
   {% else %}
     <a class="iconbtn" href="{{ url_for('contrib_logout') }}">Log out</a>

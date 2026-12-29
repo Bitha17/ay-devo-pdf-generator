@@ -92,3 +92,26 @@ class SignupTests(unittest.TestCase):
         self.assertFalse(info["late"])
         self.assertTrue(A.deadline_info({"deadline": "2000-01-01T00:00:00+00:00"})["late"])
         self.assertIn(b"left", lead.get(f"/contrib/weeks/{self.week_id}").data)
+
+
+class BackupTests(unittest.TestCase):
+    def test_json_export_requires_admin_and_is_valid(self):
+        import json
+        c = A.app.test_client()
+        self.assertEqual(c.get("/admin/backup.json").status_code, 302)
+        c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"})
+        r = c.get("/admin/backup.json")
+        self.assertEqual(r.status_code, 200)
+        body = json.loads(r.data)
+        self.assertIn("devotions", body)
+        self.assertNotIn("password_hash", r.data.decode())
+
+    def test_backup_script_writes_data_and_files(self):
+        import json, importlib.util
+        spec = importlib.util.spec_from_file_location("backup", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "backup.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        out, counts, nfiles = mod.dump(tempfile.mkdtemp())
+        self.assertTrue(os.path.isfile(os.path.join(out, "data.json")))
+        self.assertIn("devotions", counts)
+        json.load(open(os.path.join(out, "data.json")))

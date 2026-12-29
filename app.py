@@ -1,3 +1,4 @@
+import json
 import os
 import io
 import re
@@ -672,6 +673,29 @@ def admin_announce(slug):
         return redirect(url_for("login", mode="super", next=request.path))
     resp = make_response(announcement_text(dev, request.url_root))
     resp.headers["Content-Type"] = "text/plain; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/admin/backup.json")
+def admin_backup_json():
+    """Data-only export (no files, no password hashes). For full backups with
+    uploads, run scripts/backup.py — a web download can't carry them on Vercel's
+    4.5 MB response limit."""
+    if not session.get("admin"):
+        return redirect(url_for("login", mode="super", next=request.path))
+    payload = {"exported_at": datetime.now(timezone.utc).isoformat(), "devotions": [], "weeks": [], "templates": []}
+    for division in ("ay", "umum"):
+        for dev in db.list_all(division):
+            payload["devotions"].append({k: dev.get(k) for k in
+                ("slug", "division", "title", "week", "month", "period", "publish_at", "created_at", "data")})
+        for week in db.list_weeks(division):
+            week["days"] = db.list_day_drafts(week["id"])
+            payload["weeks"].append(week)
+    payload["templates"] = [dict(t, template=db.get_template(t["id"])["template"]) for t in db.list_templates()]
+    resp = make_response(json.dumps(payload, ensure_ascii=False, indent=1, default=str))
+    resp.headers["Content-Type"] = "application/json; charset=utf-8"
+    resp.headers["Content-Disposition"] = "attachment; filename=devo-data-export.json"
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
