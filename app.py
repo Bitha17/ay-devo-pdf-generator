@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 import io
 import re
@@ -25,6 +26,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from parser import parse_txt_file, parse_docx_paragraphs as parse_ay_docx_paragraphs
 from parser_umum import parse_docx_file
+import pdfgen
 from pdfgen import build_pdf
 import render
 import templates_default
@@ -1677,6 +1679,7 @@ def design_assets():
         for name in sorted(os.listdir(base)):
             if name.lower().endswith((".png", ".jpg", ".jpeg")):
                 found.append(f"{folder}/{name}")
+    found += _design_index()
     return jsonify(images=found, fonts=sorted(render.FONT_FILES), tokens=["bg", "cover"])
 
 
@@ -1725,6 +1728,56 @@ def design_cover(division):
     return resp
 
 
+DESIGN_IMAGE_MAX = 4 * 1024 * 1024
+DESIGN_INDEX_KEY = "designs/_index.json"
+
+
+def _design_index():
+    """Refs of images uploaded through the editor (small JSON list in storage)."""
+    try:
+        if store.exists(DESIGN_INDEX_KEY):
+            return [r for r in json.loads(store.get_bytes(DESIGN_INDEX_KEY)) if render.DESIGN_UPLOAD_RE.match(r)]
+    except Exception:
+        app.logger.exception("Could not read design image index")
+    return []
+
+
+@app.route("/admin/design/api/upload", methods=["POST"])
+@require_designer
+def design_upload():
+    """Image for use inside a design. Stored as designs/<hash>.<ext>."""
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(error="Choose an image."), 400
+    ext = os.path.splitext(secure_filename(f.filename).lower())[1]
+    if ext not in (".png", ".jpg", ".jpeg"):
+        return jsonify(error="Only PNG or JPG images."), 400
+    blob = f.read()
+    if len(blob) > DESIGN_IMAGE_MAX:
+        return jsonify(error="Image is over 4 MB."), 400
+    if not (blob[:4] == b"\x89PNG" or blob[:3] == b"\xff\xd8\xff"):
+        return jsonify(error="That file isn't a valid PNG/JPG."), 400
+    is_png = blob[:4] == b"\x89PNG"
+    ref = "designs/" + hashlib.sha1(blob).hexdigest()[:16] + (".png" if is_png else ".jpg")
+    store.put_bytes(ref, blob, "image/png" if is_png else "image/jpeg")
+    index = _design_index()
+    if ref not in index:
+        index.append(ref)
+        store.put_bytes(DESIGN_INDEX_KEY, json.dumps(index[-200:]).encode(), "application/json")
+    return jsonify(ref=ref)
+
+
+@app.route("/admin/design/upload/<name>")
+@require_designer
+def design_upload_get(name):
+    ref = f"designs/{name}"
+    if not render.DESIGN_UPLOAD_RE.match(ref):
+        abort(404)
+    resp = serve_stored(ref)
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
+
+
 @app.route("/admin/design/api/preview", methods=["POST"])
 @require_designer
 def design_preview():
@@ -1734,7 +1787,8 @@ def design_preview():
     data, image_key = _preview_data(division)
     default_cover = os.path.join(BASE_DIR, FIXED_BG)
     with local_asset(key_for(image_key), default_cover) as cover, current_bg() as bg:
-        buffer = render.render_pdf(template, data, cover, bg if division == "ay" else None)
+        with pdfgen.design_assets(template) as extra:
+            buffer = render.render_pdf(template, data, cover, bg if division == "ay" else None, extra_assets=extra)
     return send_file(buffer, mimetype="application/pdf", download_name="preview.pdf")
 
 

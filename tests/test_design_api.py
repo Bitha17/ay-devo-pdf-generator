@@ -78,3 +78,40 @@ class DesignApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DesignImageUploadTests(unittest.TestCase):
+    def setUp(self):
+        db.init_db()
+        self.admin = A.app.test_client()
+        self.admin.post("/login", data={"mode": "super", "password": "test-admin-pw-123"})
+
+    def test_upload_use_in_template_and_render(self):
+        import io, re
+        png = open(os.path.join(A.BASE_DIR, "static", "bg.png"), "rb").read()
+        r = self.admin.post("/admin/design/api/upload", content_type="multipart/form-data",
+                            data={"file": (io.BytesIO(png), "x.png")})
+        self.assertEqual(r.status_code, 200)
+        ref = r.get_json()["ref"]
+        self.assertTrue(ref.startswith("designs/"))
+        self.assertIn(ref, self.admin.get("/admin/design/api/assets").get_json()["images"])
+        self.assertEqual(self.admin.get("/admin/design/upload/" + ref.split("/")[1]).status_code, 200)
+        tpl = templates_default.ay()
+        tpl["day"]["elements"].append({"type": "image", "id": "logo", "x": 10, "y": 10, "w": 80, "h": 80, "ref": ref})
+        r = post(self.admin, "/admin/design/api/preview", {"division": "ay", "template": tpl})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.mimetype, "application/pdf")
+        self.assertGreater(len(r.data), 10000)
+
+    def test_upload_rejects_bad_files_and_anon(self):
+        import io
+        bad = self.admin.post("/admin/design/api/upload", content_type="multipart/form-data",
+                              data={"file": (io.BytesIO(b"not an image"), "x.png")})
+        self.assertEqual(bad.status_code, 400)
+        exe = self.admin.post("/admin/design/api/upload", content_type="multipart/form-data",
+                              data={"file": (io.BytesIO(b"MZ"), "x.exe")})
+        self.assertEqual(exe.status_code, 400)
+        anon = A.app.test_client().post("/admin/design/api/upload", content_type="multipart/form-data",
+                                        data={"file": (io.BytesIO(b"x"), "x.png")})
+        self.assertEqual(anon.status_code, 401)
+        self.assertEqual(self.admin.get("/admin/design/upload/..%2Fsecret").status_code, 404)

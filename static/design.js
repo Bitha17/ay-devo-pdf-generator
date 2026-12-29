@@ -68,6 +68,7 @@
   function imgUrl(ref) {
     if (ref === "bg") return "/static/bg.png";
     if (ref === "cover") return "/admin/design/cover/" + S.division;
+    if (ref.indexOf("designs/") === 0) return "/admin/design/upload/" + ref.slice(8);
     if (!ref) return "";
     if (ref.indexOf("icons/") === 0) return "/assets/" + ref;
     return "/" + ref;
@@ -352,6 +353,20 @@
     });
     return row;
   }
+  // Upload an image for use in the design (PNG/JPG up to 4 MB).
+  function uploadRow(done) {
+    var inp = el_("input", { type: "file", accept: "image/png,image/jpeg" });
+    inp.addEventListener("change", function () {
+      var f = inp.files[0]; if (!f) return;
+      if (f.size > 4 * 1024 * 1024) { status("Image is over 4 MB — shrink it first.", true); return; }
+      var fd = new FormData(); fd.append("file", f); status("Uploading…");
+      fetch("/admin/design/api/upload", { method: "POST", body: fd, credentials: "same-origin" })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); })
+        .then(function (j) { if (S.assets.images.indexOf(j.ref) < 0) S.assets.images.push(j.ref); status("Uploaded"); done(j.ref); })
+        .catch(function (e) { status("Upload failed: " + e.message, true); });
+    });
+    return el_("div", { "class": "row" }, [el_("label", { text: "Upload new" }), inp]);
+  }
   function group(t) { return el_("div", { "class": "grp", text: t }); }
   function fontNames() { return S.assets.fonts; }
 
@@ -396,6 +411,7 @@
       var opts = S.assets.tokens.concat(S.assets.images);
       box.appendChild(sel("Image", e, "ref", opts, opts[0]));
       box.appendChild(chk("Keep ratio", e, "keep_ratio"));
+      box.appendChild(uploadRow(function (ref) { e.ref = ref; pushHistory(); drawPage(); drawProps(); }));
     } else if (e.type === "rect") {
       box.appendChild(group("Box"));
       box.appendChild(color("Fill", e, "fill", "#ffffff"));
@@ -471,7 +487,10 @@
     var bg = pageObj().background = pageObj().background || { type: "none" };
     box.appendChild(sel("Background", bg, "type", [["none", "None (white)"], ["color", "Colour"], ["image", "Image"]], "none", drawPageProps));
     if (bg.type === "color") box.appendChild(color("Colour", bg, "value", "#ffffff"));
-    if (bg.type === "image") box.appendChild(sel("Image", bg, "ref", S.assets.tokens.concat(S.assets.images), "bg"));
+    if (bg.type === "image") {
+      box.appendChild(sel("Image", bg, "ref", S.assets.tokens.concat(S.assets.images), "bg"));
+      box.appendChild(uploadRow(function (ref) { bg.ref = ref; pushHistory(); drawPage(); drawPageProps(); }));
+    }
   }
 
   // ---------------------------------------------------------- interaction

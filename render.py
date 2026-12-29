@@ -316,7 +316,7 @@ def draw_page(c, elements, ctx, assets):
 
 # --------------------------------- document ---------------------------------
 
-def render_pdf(template, data, cover_path, bg_path=None, title=None):
+def render_pdf(template, data, cover_path, bg_path=None, title=None, extra_assets=None):
     """Render `data` (parsed devotion: week/month/period/days...) with `template`.
 
     cover_path: image drawn full-page on page 1. bg_path: day-page background
@@ -326,6 +326,7 @@ def render_pdf(template, data, cover_path, bg_path=None, title=None):
     c = Canvas(buf, pagesize=A4)
     c.setTitle(title or "Devotion")
     assets = {"bg": bg_path, "cover": cover_path}
+    assets.update(extra_assets or {})
     pages = [template["day"]] + list(template.get("extra_pages") or [])
     base = {k: data.get(k, "") for k in ("week", "month", "period", "title")}
 
@@ -415,6 +416,28 @@ def _str(v):
     if not isinstance(v, str) or len(v) > _STR_LIMIT:
         raise TemplateError("text too long or not text")
     return v
+
+
+DESIGN_UPLOAD_RE = re.compile(r"^designs/[A-Za-z0-9_.-]{1,80}$")
+
+
+def uploaded_refs(tpl):
+    """All `designs/...` image refs a (validated) template uses."""
+    refs = set()
+    pages = [tpl.get("day")] + list(tpl.get("extra_pages") or []) + [tpl.get("cover")]
+    for pg in pages:
+        if not pg:
+            continue
+        bg = pg.get("background") or {}
+        if bg.get("type") == "image":
+            refs.add(bg.get("ref", ""))
+        for el in pg.get("elements", []):
+            refs.add(el.get("ref", ""))
+            for b in el.get("blocks", []) or []:
+                refs.add(b.get("icon", ""))
+                for cell in b.get("cells", []) or []:
+                    refs.add(cell.get("image", ""))
+    return {r for r in refs if DESIGN_UPLOAD_RE.match(r or "")}
 
 
 def validate_template(tpl):
