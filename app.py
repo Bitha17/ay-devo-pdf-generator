@@ -891,6 +891,12 @@ def track_visit(response):
     return response
 
 
+@app.route("/healthz")
+def healthz():
+    """Cheap liveness check for uptime pingers (no database access)."""
+    return "ok", 200, {"Content-Type": "text/plain", "Cache-Control": "no-store"}
+
+
 @app.before_request
 def _start_timer():
     g.t0 = time.perf_counter()

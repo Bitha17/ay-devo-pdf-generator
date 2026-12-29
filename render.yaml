@@ -1,0 +1,27 @@
+# Render blueprint (free web service). Secrets are set in the dashboard, not here.
+services:
+  - type: web
+    name: devo
+    runtime: python
+    plan: free
+    region: singapore
+    branch: migrate-free-tier
+    buildCommand: pip install -r requirements.txt
+    # ONE worker: Turso writers are serialised inside the process (see dbconn.py).
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: DEVO_STORAGE
+        value: db
+      - key: DEVO_TZ
+        value: Asia/Jakarta
+      - key: TURSO_DATABASE_URL
+        value: libsql://devo-bitha17.aws-ap-southeast-1.turso.io
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        sync: false

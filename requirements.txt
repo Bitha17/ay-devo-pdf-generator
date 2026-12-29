@@ -3,3 +3,4 @@ reportlab
 tzdata
 boto3
 libsql; sys_platform == "linux" or python_version < "3.14"
+gunicorn
