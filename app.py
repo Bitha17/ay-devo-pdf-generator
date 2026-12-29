@@ -233,6 +233,19 @@ def current_bg():
         yield path
 
 
+@contextmanager
+def bg_for(data):
+    """Page background for one devotion: its own `page_bg` upload if it has one,
+    else the shared content-page background."""
+    key = key_for((data or {}).get("page_bg"))
+    if key and store.exists(key):
+        with local_asset(key, os.path.join(BASE_DIR, FIXED_BG)) as path:
+            yield path
+    else:
+        with current_bg() as path:
+            yield path
+
+
 def serve_stored(key, **kwargs):
     """Send a stored file, or 404 when it is missing."""
     try:
@@ -285,13 +298,12 @@ def regenerate_all_pdfs():
     """Re-render every devotion's PDF with the current background. Returns count."""
     count = 0
     default_cover = os.path.join(BASE_DIR, FIXED_BG)
-    with current_bg() as bg:
-        for dev in db.list_all():
-            key = key_for(dev["pdf_path"]) or pdf_key(dev["slug"])
-            with local_asset(key_for(dev["image_path"]), default_cover) as cover:
-                buffer, _ = build_pdf("ay", dev["data"], cover, bg)
-            save_pdf_atomically(buffer, key)
-            count += 1
+    for dev in db.list_all():
+        key = key_for(dev["pdf_path"]) or pdf_key(dev["slug"])
+        with local_asset(key_for(dev["image_path"]), default_cover) as cover, bg_for(dev["data"]) as bg:
+            buffer, _ = build_pdf("ay", dev["data"], cover, bg)
+        save_pdf_atomically(buffer, key)
+        count += 1
     return count
 
 
@@ -493,7 +505,9 @@ def admin_upload():
     txt_file = uploaded_file("txt", "document")
     pdf_cover = uploaded_file("pdf_cover", "image", required=False)
     web_hero = uploaded_file("web_hero", "image", required=False)
+    page_bg = uploaded_file("page_bg", "image", required=False)
     if (not txt_file
+            or (request.files.get("page_bg") and request.files["page_bg"].filename and not page_bg)
             or (request.files.get("pdf_cover") and request.files["pdf_cover"].filename and not pdf_cover)
             or (request.files.get("web_hero") and request.files["web_hero"].filename and not web_hero)):
         return redirect(url_for("admin"))
@@ -534,10 +548,14 @@ def admin_upload():
     if web_hero and web_hero.filename:
         hero_path = save_upload(web_hero, f"uploads/{slug}_hero_" + secure_filename(web_hero.filename))
 
+    # Optional page background just for this devotion (else the shared one).
+    if page_bg and page_bg.filename:
+        parsed["page_bg"] = save_upload(page_bg, f"uploads/{slug}_bg_" + secure_filename(page_bg.filename))
+
     pdf_path = pdf_key(slug)
     try:
         # Generate from parsed data and replace the live PDF only on success.
-        with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, current_bg() as bg:
+        with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, bg_for(parsed) as bg:
             pdf_buffer, _ = build_pdf("ay", parsed, cover_for_pdf, bg)
         save_pdf_atomically(pdf_buffer, pdf_path)
     except (OSError, ValueError):
@@ -593,6 +611,22 @@ def admin_edit_save(slug):
             else:
                 parsed = parse_txt_file(txt_path)
         week, month, period = parsed["week"], parsed["month"], parsed["period"]
+        if dev["data"].get("page_bg"):
+            parsed["page_bg"] = dev["data"]["page_bg"]  # keep this devotion's own background
+        regen_pdf = True
+
+    # Replace / remove this devotion's own page background.
+    bg_file = uploaded_file("page_bg", "image", required=False)
+    if request.files.get("page_bg") and request.files["page_bg"].filename and not bg_file:
+        return redirect(url_for("admin_edit", slug=slug))
+    if bg_file:
+        if parsed.get("page_bg"):
+            _delete_file(parsed["page_bg"])
+        parsed = dict(parsed, page_bg=save_upload(bg_file, f"uploads/{slug}_bg_" + secure_filename(bg_file.filename)))
+        regen_pdf = True
+    elif request.form.get("remove_page_bg") and parsed.get("page_bg"):
+        _delete_file(parsed["page_bg"])
+        parsed = {k: v for k, v in parsed.items() if k != "page_bg"}
         regen_pdf = True
 
     # Replace PDF cover -> regenerate PDF.
@@ -625,7 +659,7 @@ def admin_edit_save(slug):
     pdf_path = key_for(dev["pdf_path"]) or pdf_key(slug)
     if regen_pdf:
         try:
-            with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, current_bg() as bg:
+            with local_asset(image_path, os.path.join(BASE_DIR, FIXED_BG)) as cover_for_pdf, bg_for(parsed) as bg:
                 buffer, _ = build_pdf("ay", parsed, cover_for_pdf, bg)
             save_pdf_atomically(buffer, pdf_path)
         except (OSError, ValueError):

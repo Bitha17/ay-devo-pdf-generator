@@ -157,3 +157,32 @@ class ThemeCalendarTests(unittest.TestCase):
         self.assertIn(b"Tema Umum", c.get("/admin/themes?division=umum").data)
         c.post("/admin/themes", data={"division": "umum", "action": "delete", "week_start": "2041-01-06"})
         self.assertNotIn(b"Tema Umum", c.get("/admin/themes?division=umum").data)
+
+
+class PerDevotionBackgroundTests(unittest.TestCase):
+    TXT = ("Week 7 | Agustus 2036\n4 - 10 Agustus 2036\n______\n"
+           "Senin, 4 Agustus 2036 - Budi\nTHEME: Judul\nAyat Bacaan: Yoh 3:16\nM1: a\n"
+           "Key Message: kunci\nSegment 1:\nkonteks\nSegment 2:\nfirman\nAplikasi:\n1. satu\n"
+           "M3: Yang saya akan lakukan setelah menerima Firman Kristus ini adalah…\ntes\nM4:\nx\n")
+
+    def test_upload_edit_remove_page_background(self):
+        import io
+        png = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "bg.png"), "rb").read()
+        c = A.app.test_client()
+        c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"})
+        r = c.post("/admin/upload", content_type="multipart/form-data", data={
+            "txt": (io.BytesIO(self.TXT.encode()), "w.txt"),
+            "pdf_cover": (io.BytesIO(png), "cover.png"),
+            "page_bg": (io.BytesIO(png), "bg.png"),
+        })
+        self.assertEqual(r.status_code, 302)
+        dev = db.get_by_slug("week-7-agu-2036", include_unpublished=True) or db.list_all()[0]
+        self.assertTrue(dev["data"].get("page_bg"), "page_bg stored on the devotion")
+        bg_key = dev["data"]["page_bg"]
+        self.assertTrue(A.store.exists(bg_key))
+        r = c.post(f"/admin/edit/{dev['slug']}", content_type="multipart/form-data", data={"remove_page_bg": "1", "title": "T"})
+        self.assertEqual(r.status_code, 302)
+        dev = db.get_by_slug(dev["slug"], include_unpublished=True)
+        self.assertFalse(dev["data"].get("page_bg"))
+        self.assertFalse(A.store.exists(bg_key))
+        self.assertEqual(c.get(f"/admin/edit/{dev['slug']}").status_code, 200)

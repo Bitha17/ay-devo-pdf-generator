@@ -34,6 +34,13 @@
   </p>
   <img id="coverPreview" class="filepreview imgpreview" style="display:none" alt="">
 
+  <label>Page background for this devotion — optional</label>
+  <input type="file" name="page_bg" accept="image/png,image/jpeg">
+  <p class="sub" style="color:var(--muted);font-size:12px;margin:4px 0 0">
+    {% if dev.data.page_bg %}This devotion has its own background.
+    <label style="display:inline"><input type="checkbox" name="remove_page_bg" style="width:auto"> remove it (use the shared one)</label>{% else %}Using the shared background. Upload one to change it for this week only.{% endif %}
+  </p>
+
   <label>Web title banner — optional</label>
   <input type="file" name="web_hero" accept="image/png,image/jpeg"
          data-preview="heroPreview" data-preview-type="image">
