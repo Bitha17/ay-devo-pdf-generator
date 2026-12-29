@@ -439,6 +439,11 @@ def admin_cards(slug):
                            endpoint="card_ay" if dev["division"] == "ay" else "card_umum")
 
 
+@app.route("/guide")
+def guide():
+    return render_template("guide.html")
+
+
 @app.route("/manifest.webmanifest")
 def web_manifest():
     """Lets readers install the site to their home screen."""

@@ -1,0 +1,196 @@
+{% extends "base_umum.html" %}
+{% block title %}Panduan{% endblock %}
+{% block content %}
+<style>
+  .guide { max-width: 760px; margin: 0 auto; line-height: 1.6; }
+  .guide h2 { margin-top: 2.2rem; border-bottom: 1px solid rgba(128,128,128,.3); padding-bottom: 4px; }
+  .guide h3 { margin-top: 1.4rem; }
+  .guide .toc a { display: inline-block; margin: 2px 8px 2px 0; }
+  .guide .tip { background: rgba(232,176,74,.15); border-left: 4px solid #E8B04A; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+  .guide code { background: rgba(128,128,128,.15); padding: 1px 5px; border-radius: 4px; }
+  .guide table { border-collapse: collapse; width: 100%; }
+  .guide td, .guide th { border: 1px solid rgba(128,128,128,.3); padding: 6px 8px; text-align: left; vertical-align: top; }
+</style>
+<div class="guide">
+<p class="eyebrow">AbbaYouth Devotion &amp; Meditasi Firman</p>
+<h1>Panduan Fitur</h1>
+<p>Panduan ini menjelaskan semua fitur aplikasi: untuk pembaca, penulis, lead, dan admin. Nama tombol ditulis dalam tanda kutip seperti yang tampil di layar.</p>
+
+<p class="toc"><strong>Isi:</strong>
+  <a href="#alamat">Alamat &amp; peran</a>
+  <a href="#pembaca">Pembaca</a>
+  <a href="#penulis">Penulis</a>
+  <a href="#lead">Lead</a>
+  <a href="#admin">Admin</a>
+  <a href="#desain">Editor desain PDF</a>
+  <a href="#format">Format file</a>
+  <a href="#alur">Alur mingguan</a>
+  <a href="#catatan">Catatan &amp; batasan</a>
+  <a href="#masalah">Kalau ada masalah</a>
+</p>
+
+<h2 id="alamat">1. Alamat &amp; peran</h2>
+<table>
+  <tr><th>Alamat</th><th>Untuk</th></tr>
+  <tr><td><code>https://devo-murex.vercel.app</code></td><td>AbbaYouth Devotion (AY)</td></tr>
+  <tr><td><code>https://devo-murex.vercel.app/umum</code></td><td>Meditasi Firman (Umum)</td></tr>
+  <tr><td><code>/login</code></td><td>Masuk sebagai penulis, lead, atau admin</td></tr>
+  <tr><td><code>/guide</code></td><td>Panduan ini</td></tr>
+</table>
+<table style="margin-top:12px">
+  <tr><th>Peran</th><th>Bisa apa</th></tr>
+  <tr><td><strong>Pembaca</strong></td><td>Membaca, mengunduh PDF, mencari arsip. Tidak perlu akun.</td></tr>
+  <tr><td><strong>Penulis</strong></td><td>Mengambil hari, menulis, dan mengirim untuk ditinjau.</td></tr>
+  <tr><td><strong>Lead</strong></td><td>Semua yang penulis bisa, ditambah membuat minggu baru, membagi hari, meninjau, mengatur deadline, dan mempublikasikan. Hanya untuk divisinya sendiri (AY atau Umum).</td></tr>
+  <tr><td><strong>Admin</strong></td><td>Semua divisi: upload langsung, akun penulis/lead, desain PDF, backup, statistik.</td></tr>
+</table>
+
+<h2 id="pembaca">2. Untuk pembaca</h2>
+<ul>
+  <li><strong>Baca renungan harian.</strong> Buka alamat di atas. Hari ini terbuka otomatis; pilih hari lain lewat bar hari. Ketuk ayat untuk membaca teksnya (pilihan TB, NIV, KJV).</li>
+  <li><strong>Web atau PDF.</strong> Tombol "Web" dan "PDF" di atas mengganti tampilan. PDF juga bisa diunduh.</li>
+  <li><strong>Mode gelap</strong> mengikuti pengaturan perangkat.</li>
+  <li><strong>Arsip &amp; pencarian.</strong> Menu "Archive" memuat renungan lama. Kolom cari mencari di tema, ayat, dan isi renungan.</li>
+  <li><strong>Tandai sudah dibaca.</strong> Tombol di bawah tiap hari. Hari yang sudah dibaca diberi ✓ di bar hari, dan ada hitungan 🔥 hari berturut-turut membaca. Data ini hanya tersimpan di browser sendiri (tidak dikirim ke server), jadi tidak ikut pindah ke perangkat lain.</li>
+  <li><strong>Bagikan kartu.</strong> Tombol "Bagikan kartu" membuat gambar persegi (tema + teks ayat) untuk Instagram atau status WhatsApp. Di HP akan membuka menu bagikan; di komputer akan mengunduh gambar.</li>
+  <li><strong>Pasang di layar utama.</strong> Dari menu browser pilih "Add to Home Screen" / "Install". Halaman yang pernah dibuka tetap bisa dibaca saat tidak ada sinyal.</li>
+</ul>
+
+<h2 id="penulis">3. Untuk penulis</h2>
+<h3>Masuk</h3>
+<p>Buka <code>/login</code> (tab "Contributor"), lalu isi email dan password dari admin. Admin masuk lewat tab "Super admin" dengan satu password. Setelah 10 kali salah password, login dikunci 15 menit.</p>
+<h3>Mengambil hari sendiri</h3>
+<ol>
+  <li>Di halaman awal ada bagian <strong>"Open days"</strong>: hari yang belum ada penulisnya.</li>
+  <li>Klik <strong>"I'll write this day"</strong>. Satu hari hanya bisa diambil satu orang.</li>
+  <li>Berubah pikiran? Klik <strong>"Release"</strong> selama hari itu belum dikirim.</li>
+</ol>
+<p>Di halaman minggu terlihat batas waktu menulis beserta hitung mundurnya, dan tema minggu itu (kalau sudah diisi di Kalender Tema).</p>
+<h3>Menulis satu hari</h3>
+<ul>
+  <li>Isi tema, ayat bacaan (pilih lewat pemilih ayat), konteks, Firman Kristus, pertanyaan, dan untuk AY juga pesan kunci, M1, M3, M4, dan aplikasi. Format teks tebal/miring tersedia.</li>
+  <li><strong>"Lihat teks ayat"</strong> menampilkan isi ayat yang dipilih supaya yakin tidak salah ayat.</li>
+  <li>Di bawah pemilih ayat muncul <strong>"Ayat ini pernah dipakai"</strong> dengan tautan ke renungan lama, supaya tidak mengulang tanpa sengaja. Pencocokan bergantung pada penulisan nama kitab, jadi "Yohanes 3:16" tidak cocok dengan "Yoh 3:16".</li>
+  <li>Tulisan <strong>tersimpan otomatis</strong> tiap 20 detik. Tombol <strong>"Save draft"</strong> menyimpan manual.</li>
+  <li>Klik <strong>"Submit for review"</strong> untuk mengirim ke lead. Kalau ada yang kurang, semua kekurangannya ditampilkan sekaligus: tema, ayat, isi (Konteks atau Firman Kristus), minimal satu pertanyaan, dan untuk AY ayat di setiap pertanyaan.</li>
+  <li>Kalau lead meminta perubahan, catatannya muncul di hari itu. Perbaiki lalu kirim lagi dengan "Submit for review".</li>
+</ul>
+
+<h2 id="lead">4. Untuk lead</h2>
+<h3>Membuat minggu baru</h3>
+<ol>
+  <li>Di dashboard, buka <strong>"Create a new week"</strong> dan pilih tanggal mulai: <strong>Minggu</strong> untuk AY (Minggu–Sabtu), <strong>Senin</strong> untuk Umum (Senin–Minggu).</li>
+  <li>Aplikasi membuat 7 hari dan mengisi deadline otomatis: <strong>Sabtu pukul 10:00 WIB</strong> sebelum minggu itu mulai. Bisa diubah di halaman minggu.</li>
+</ol>
+<h3>Membagi hari</h3>
+<ul>
+  <li>Pilih penulis untuk tiap hari, atau biarkan kosong supaya penulis mendaftar sendiri lewat "Open days".</li>
+  <li>Halaman minggu menampilkan daftar <strong>hari yang belum ada penulisnya</strong>. Di dashboard, minggu yang punya hari kosong ditandai merah.</li>
+</ul>
+<h3>Pesan siap tempel ke WhatsApp</h3>
+<ul>
+  <li><strong>"Copy sign-up call"</strong>: daftar hari (kosong/sudah diambil siapa), deadline, dan tautan daftar. Menggantikan polling WhatsApp.</li>
+  <li><strong>"Copy reminder"</strong>: menagih penulis yang belum mengirim dan menyebut hari yang belum ada penulisnya.</li>
+</ul>
+<p>Klik tombolnya, lalu tempel (paste) di grup. Pesan hanya disalin; aplikasi tidak mengirim apa pun sendiri.</p>
+<h3>Meninjau &amp; mempublikasikan</h3>
+<ol>
+  <li>Buka hari yang statusnya "submitted". Klik <strong>"Approve"</strong> atau <strong>"Request changes"</strong> dengan catatan. Catatan disimpan sebagai draf pribadi sampai lead menekan <strong>"Send feedback to writer"</strong>. Lead juga bisa mengedit tulisan langsung dan menyimpan dengan "Save lead edits". Hari yang sudah disetujui terkunci dari edit penulis.</li>
+  <li>Setelah <em>semua</em> hari disetujui, klik <strong>"Check and publish week"</strong>, unggah gambar sampul PDF, isi judul, lalu publikasikan satu minggu penuh.</li>
+</ol>
+<h3>Kalender tema</h3>
+<p>Menu <strong>"Themes"</strong>: tempel baris berformat <code>tanggal | tema | catatan</code>, misalnya <code>2026-08-30 | Berdiri Bersama Utusan Misi | Retreat</code>. Tema muncul di samping minggu yang sedang ditulis. Tanggal boleh tanggal mana saja dalam 6 hari dari awal minggu.</p>
+<h3>Pakai ulang renungan lama</h3>
+<p>Di daftar admin, tombol <strong>"Reuse"</strong> pada renungan lama: pilih tanggal mulai baru, dan semua hari disalin ke minggu baru sebagai draf yang sudah berstatus <em>submitted</em>. Lead tinggal meninjau, mengedit bila perlu, menyetujui, dan publish. Tanggal harus Minggu (AY) atau Senin (Umum), dan belum ada minggu pada tanggal itu.</p>
+
+<h2 id="admin">5. Untuk admin</h2>
+<h3>Upload renungan (AY &amp; Umum)</h3>
+<ul>
+  <li>Di halaman admin: pilih file <code>.txt</code> atau <code>.docx</code> (format di bagian 7), judul (opsional), gambar sampul PDF, dan banner web (opsional).</li>
+  <li><strong>"Publish at (WIB)"</strong>: kosongkan untuk terbit sekarang, atau isi untuk menjadwalkan. Renungan terjadwal diberi tanda SCHEDULED.</li>
+  <li><strong>Background halaman khusus minggu ini</strong> (opsional): mengganti background halaman isi hanya untuk renungan itu.</li>
+  <li>Setiap renungan bisa diedit (ganti teks, sampul, background) atau dihapus. <strong>"Regenerate all PDFs"</strong> membuat ulang semua PDF dengan background/desain terbaru.</li>
+  <li><strong>Catatan acara</strong> di baris tanggal: tulis setelah tanda <code>|</code>, contoh <code>Minggu, 30 Agustus 2026 | Retreat tim PW - JOL</code>.</li>
+</ul>
+<h3>Alat di tiap renungan</h3>
+<ul>
+  <li><strong>"Copy WA"</strong>: pengumuman siap tempel (judul, periode, tautan).</li>
+  <li><strong>"Cards"</strong>: gambar persegi per hari untuk dibagikan, dengan tombol Download. Teks ayat diambil otomatis; kalau gagal, kartu menampilkan nama ayatnya saja.</li>
+  <li><strong>"Reuse"</strong>: lihat bagian Lead.</li>
+</ul>
+<h3>Menu admin</h3>
+<table>
+  <tr><th>Menu</th><th>Fungsi</th></tr>
+  <tr><td>Contributors</td><td>Tambah, ubah, atau hapus akun penulis dan lead per divisi.</td></tr>
+  <tr><td>Week board</td><td>Semua minggu AY dan Umum dalam satu layar: tahap (in review / needs writers / drafting / ready / published), jumlah hari disetujui, hari tanpa penulis, dan deadline. Yang paling mendesak di atas. Angka hari yang menunggu tinjauan ada di bagian atas.</td></tr>
+  <tr><td>Writer stats</td><td>Per penulis: hari diambil, disetujui, masih ditulis, dan minggu terakhir. Pilih jangka 1/3/6/12 bulan.</td></tr>
+  <tr><td>Analytics</td><td>Pengunjung dan halaman populer (tanpa menyimpan alamat IP).</td></tr>
+  <tr><td>Themes</td><td>Kalender tema (lihat bagian Lead).</td></tr>
+  <tr><td>PDF design</td><td>Editor desain PDF (bagian 6).</td></tr>
+  <tr><td>Backup</td><td>Mengunduh semua data renungan, minggu, dan desain sebagai satu file JSON.</td></tr>
+</table>
+<div class="tip"><strong>Backup lengkap.</strong> File JSON dari menu Backup berisi data, bukan gambar/PDF. Untuk cadangan lengkap, jalankan <code>scripts/backup.py</code> dari komputer yang punya akses ke database.</div>
+
+<h2 id="desain">6. Editor desain PDF</h2>
+<p>Menu <strong>"PDF design"</strong> (admin dan lead/penulis yang diberi akses). Cara kerjanya seperti Canva sederhana.</p>
+<ul>
+  <li><strong>Pilih divisi</strong> (AY atau Umum). Desain bawaan sudah tersedia dan tidak berubah sampai ada desain yang dipublikasikan.</li>
+  <li><strong>Edit di kanvas:</strong> seret untuk memindah, tarik pegangan untuk mengubah ukuran, tombol panah untuk menggeser halus, dan undo/redo. Panel properti mengatur font, ukuran, warna, dan posisi.</li>
+  <li><strong>Komponen:</strong> teks, tumpukan teks (blok isi: judul, ayat, konteks, dst.), daftar poin, gambar, dan kotak.</li>
+  <li><strong>Ukuran huruf:</strong> pilih "area tetap" (huruf mengecil supaya muat) atau "ukuran tetap" (huruf tetap, kelebihan terpotong).</li>
+  <li><strong>Beberapa halaman per hari:</strong> tab halaman, sampai 5 halaman tambahan. Teks tidak mengalir otomatis antarhalaman; atur sendiri komponen mana di halaman mana.</li>
+  <li><strong>Halaman sampul:</strong> tab "Cover" menimpa judul, minggu, dan periode di atas gambar sampul, jadi tidak perlu edit judul di Canva lagi.</li>
+  <li><strong>Gambar:</strong> unggah gambar sendiri ke dalam desain.</li>
+  <li><strong>Pratinjau</strong> menampilkan PDF contoh dari data renungan nyata.</li>
+  <li><strong>Save</strong> menyimpan sebagai <em>draf</em>. Perubahan dari lead/penulis tidak berpengaruh sampai <strong>admin menekan "Publish"</strong>. Setelah publish, PDF baru dan hasil "Regenerate all PDFs" memakai desain itu.</li>
+  <li><strong>"Save as copy"</strong> menggandakan desain; <strong>"Copy to AY/Umum"</strong> menyalinnya ke divisi lain sebagai draf (periksa pratinjau karena sampul/background tiap divisi berbeda).</li>
+  <li><strong>Kembali ke desain lama:</strong> desain yang pernah dipublikasikan tetap ada di daftar sebagai "archived". Buka, lalu tekan Publish.</li>
+</ul>
+
+<h2 id="format">7. Format file renungan</h2>
+<h3>AY (.txt / .docx)</h3>
+<p>Setiap hari diawali baris <code>Hari, tanggal - inisial</code> (misalnya <code>Senin, 24 Agustus 2026 - Budi</code>) dan dipisahkan garis bawah <code>______</code>. Label yang dibaca: <code>THEME:</code>, <code>Ayat Bacaan:</code>, <code>M1:</code>, <code>Key Message:</code>, <code>Segment 1:</code> (Konteks), <code>Segment 2:</code> (Firman Kristus), <code>Aplikasi:</code>, <code>M3:</code>, <code>M4:</code>. Header file memuat <code>Week N | Bulan Tahun</code> dan periode. Panduan lengkap ada di tombol "📋 .txt / .docx format guide" pada halaman admin.</p>
+<h3>Format teks</h3>
+<ul>
+  <li><strong>.txt:</strong> pakai <code>&lt;b&gt;tebal&lt;/b&gt;</code>, <code>&lt;i&gt;miring&lt;/i&gt;</code>, <code>&lt;br&gt;</code> untuk baris baru.</li>
+  <li><strong>.docx:</strong> format Bold/Italic Word biasa, tetapi hanya terbawa pada Segment 1 dan Segment 2.</li>
+  <li>Jangan memformat label seperti <code>THEME:</code> atau <code>Segment 1:</code> karena dicocokkan apa adanya.</li>
+</ul>
+
+<h2 id="alur">8. Alur mingguan yang disarankan</h2>
+<table>
+  <tr><th>Kapan</th><th>Siapa</th><th>Apa</th></tr>
+  <tr><td>Sebelum minggu berikutnya</td><td>Lead</td><td>Buat minggu baru. Isi tema di "Themes". Klik "Copy sign-up call" dan tempel di grup.</td></tr>
+  <tr><td>Sepanjang minggu</td><td>Penulis</td><td>Ambil hari lewat "Open days", tulis, "Submit".</td></tr>
+  <tr><td>Beberapa hari sebelum deadline</td><td>Lead</td><td>Lihat "Week board". Klik "Copy reminder". Hari tanpa penulis ditulis lead atau diisi dengan "Reuse".</td></tr>
+  <tr><td>Sabtu 10:00 WIB (deadline)</td><td>Lead</td><td>Tinjau semua hari: approve atau minta perubahan.</td></tr>
+  <tr><td>Setelah semua disetujui</td><td>Lead</td><td>"Check and publish week" dengan gambar sampul.</td></tr>
+  <tr><td>Setelah terbit</td><td>Admin/Lead</td><td>"Copy WA" untuk pengumuman; "Cards" untuk bahan media sosial.</td></tr>
+</table>
+<p>Deadline hanya penanda dan hitung mundur; aplikasi tidak menghentikan penulis yang terlambat.</p>
+
+<h2 id="catatan">9. Catatan &amp; batasan</h2>
+<ul>
+  <li>Aplikasi <strong>tidak mengirim pesan sendiri</strong> (WhatsApp/email). Semua pesan disalin lalu ditempel manual.</li>
+  <li>Teks tidak mengalir otomatis antarhalaman di desain multi-halaman.</li>
+  <li>Kartu bagikan hanya menampilkan 420 karakter pertama teks ayat; selebihnya dipotong dengan "…".</li>
+  <li>Data baca (✓ dan 🔥) tersimpan per browser, bukan per akun.</li>
+  <li>Pencarian "ayat pernah dipakai" membedakan penulisan nama kitab.</li>
+  <li>Aplikasi berjalan di paket gratis: unggahan sangat besar dikecilkan otomatis, dan ada batas 4,5 MB per permintaan.</li>
+  <li>Aplikasi lama di PythonAnywhere masih berjalan dengan kode yang lebih lama dan data terpisah, sampai tautan dialihkan.</li>
+</ul>
+
+<h2 id="masalah">10. Kalau ada masalah</h2>
+<table>
+  <tr><th>Gejala</th><th>Coba ini</th></tr>
+  <tr><td>"Too many failed attempts"</td><td>Tunggu 15 menit, lalu coba lagi dengan password yang benar. Lupa password: minta admin mengubahnya di "Contributors".</td></tr>
+  <tr><td>"Someone else just took that day"</td><td>Hari itu sudah diambil orang lain. Pilih hari lain di "Open days".</td></tr>
+  <tr><td>"This draft has changed elsewhere"</td><td>Draf diubah dari tempat lain (misalnya oleh lead). Muat ulang halaman, lalu lanjutkan.</td></tr>
+  <tr><td>Tidak bisa "Submit for review"</td><td>Baca pesan "Before submitting": semua yang kurang disebut di situ.</td></tr>
+  <tr><td>"Check and publish week" tidak jalan</td><td>Semua hari harus berstatus approved dan gambar sampul harus diunggah.</td></tr>
+  <tr><td>PDF belum berubah setelah ganti desain</td><td>Desain baru dipakai setelah admin menekan Publish. PDF lama baru berubah lewat "Regenerate all PDFs".</td></tr>
+  <tr><td>Kartu hanya menampilkan nama ayat</td><td>Teks ayat gagal diambil atau penulisan ayat tidak terbaca. Periksa format, misalnya <code>Yohanes 3:16</code>.</td></tr>
+  <tr><td>Halaman tidak mau berubah di HP (sudah dipasang)</td><td>Tutup dan buka lagi aplikasinya, atau muat ulang dua kali.</td></tr>
+</table>
+</div>
+{% endblock %}

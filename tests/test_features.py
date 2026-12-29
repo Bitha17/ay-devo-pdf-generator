@@ -440,3 +440,10 @@ class LoginThrottleTests(unittest.TestCase):
         self.assertEqual(r.status_code, 429)           # even the right password is refused while locked
         other = {"X-Forwarded-For": "198.51.100.77"}
         self.assertEqual(c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"}, headers=other).status_code, 302)
+
+
+class GuideTests(unittest.TestCase):
+    def test_guide_is_public(self):
+        r = A.app.test_client().get("/guide")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"Panduan Fitur", r.data)
