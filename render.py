@@ -112,11 +112,16 @@ def _text_of(el, ctx):
     return t
 
 
+IMAGE_DIRS = ("icons/", "static/")
+
+
 def _resolve_image(ref, assets):
     if ref in assets:
         return assets[ref]
+    if not any(ref.startswith(d) for d in IMAGE_DIRS) or ".." in ref:
+        return None
     p = os.path.join(BASE_DIR, ref)
-    return p if os.path.exists(p) else None
+    return p if os.path.isfile(p) else None
 
 
 # ----------------------------- element drawing -----------------------------
@@ -346,3 +351,146 @@ def render_pdf(template, data, cover_path, bg_path=None, title=None):
     c.save()
     buf.seek(0)
     return buf
+
+
+# ------------------------------- validation --------------------------------
+ELEMENT_TYPES = ("text", "stack", "bullets", "image", "rect")
+BLOCK_KINDS = ("heading", "label", "paragraphs", "numbered", "spacer", "rule", "row")
+MAX_ELEMENTS, MAX_BLOCKS = 60, 60
+_STR_LIMIT = 2000
+_NUM_KEYS = ("x", "y", "w", "h", "size", "leading", "leftIndent", "firstLineIndent",
+             "spaceBefore", "spaceAfter", "icon_w", "icon_h", "split", "thickness",
+             "stroke_w", "colw", "frac")
+
+
+class TemplateError(ValueError):
+    pass
+
+
+def _clean_style(st):
+    if not isinstance(st, dict):
+        return {}
+    out = {}
+    for k, v in st.items():
+        if k in _NUM_KEYS:
+            out[k] = _num(v, k)
+        elif k == "font":
+            if v not in FONT_FILES:
+                raise TemplateError(f"unknown font {v!r}")
+            out[k] = v
+        elif k == "color":
+            out[k] = _hex(v)
+        elif k == "align":
+            if v not in _ALIGN:
+                raise TemplateError("bad align")
+            out[k] = v
+    return out
+
+
+def _num(v, key="number"):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise TemplateError(f"{key} must be a number")
+    if f != f or abs(f) > 5000:
+        raise TemplateError(f"{key} out of range")
+    return f
+
+
+def _hex(v):
+    if not (isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v)):
+        raise TemplateError("colors must look like #RRGGBB")
+    return v
+
+
+def _str(v):
+    if not isinstance(v, str) or len(v) > _STR_LIMIT:
+        raise TemplateError("text too long or not text")
+    return v
+
+
+def validate_template(tpl):
+    """Return a cleaned copy of an untrusted template or raise TemplateError."""
+    if not isinstance(tpl, dict) or not isinstance(tpl.get("day"), dict):
+        raise TemplateError("template needs a 'day' page")
+    day = tpl["day"]
+    bg = day.get("background") or {"type": "none"}
+    if bg.get("type") == "image":
+        bgc = {"type": "image", "ref": _str(bg.get("ref", "bg"))}
+    elif bg.get("type") == "color":
+        bgc = {"type": "color", "value": _hex(bg.get("value", "#FFFFFF"))}
+    else:
+        bgc = {"type": "none"}
+    els = day.get("elements", [])
+    if not isinstance(els, list) or len(els) > MAX_ELEMENTS:
+        raise TemplateError("too many elements")
+    clean_els = []
+    for el in els:
+        if not isinstance(el, dict) or el.get("type") not in ELEMENT_TYPES:
+            raise TemplateError("bad element")
+        c = {"type": el["type"], "id": _str(str(el.get("id", ""))[:40])}
+        for k in ("x", "y", "w", "h"):
+            c[k] = _num(el.get(k, 0), k)
+        if c["w"] <= 0 or c["h"] <= 0:
+            raise TemplateError("elements need a positive width and height")
+        c.update(_clean_style(el))
+        for k in ("bind", "text", "ref", "transform", "fit", "halign", "valign"):
+            if k in el:
+                c[k] = _str(el[k])
+        for k in ("hidden", "paragraph_breaks", "keep_ratio"):
+            if k in el:
+                c[k] = bool(el[k])
+        if "fill" in el and el["fill"]:
+            c["fill"] = _hex(el["fill"])
+        if "stroke" in el and el["stroke"]:
+            c["stroke"] = _hex(el["stroke"])
+        if "pad" in el:
+            pad = el["pad"]
+            if not (isinstance(pad, list) and len(pad) == 4):
+                raise TemplateError("pad needs 4 numbers")
+            c["pad"] = [_num(p, "pad") for p in pad]
+        if "steps" in el:
+            c["steps"] = [_num(p, "steps") for p in el["steps"][:12]]
+        if c["type"] == "stack":
+            blocks = el.get("blocks", [])
+            if not isinstance(blocks, list) or len(blocks) > MAX_BLOCKS:
+                raise TemplateError("too many blocks")
+            c["blocks"] = [_clean_block(b) for b in blocks]
+        clean_els.append(c)
+    return {"version": 1, "name": _str(str(tpl.get("name", ""))[:80]),
+            "division": tpl.get("division", ""),
+            "day": {"background": bgc, "elements": clean_els}}
+
+
+def _clean_block(b):
+    if not isinstance(b, dict) or b.get("kind") not in BLOCK_KINDS:
+        raise TemplateError("bad block")
+    c = {"kind": b["kind"]}
+    for k in ("text", "bind", "icon", "show_if", "valign", "transform"):
+        if k in b:
+            c[k] = _str(b[k])
+    for k in _NUM_KEYS:
+        if k in b:
+            c[k] = _num(b[k], k)
+    if "color" in b:
+        c["color"] = _hex(b["color"])
+    if "separate" in b:
+        c["separate"] = bool(b["separate"])
+    if "pad" in b:
+        c["pad"] = [_num(p, "pad") for p in b["pad"][:4]]
+    if "style" in b:
+        c["style"] = _clean_style(b["style"])
+    if "cells" in b:
+        c["cells"] = []
+        for cell in b["cells"][:6]:
+            cc = {}
+            for k in ("text", "image", "transform"):
+                if k in cell:
+                    cc[k] = _str(cell[k])
+            for k in ("w", "h", "colw", "frac"):
+                if k in cell:
+                    cc[k] = _num(cell[k], k)
+            if "style" in cell:
+                cc["style"] = _clean_style(cell["style"])
+            c["cells"].append(cc)
+    return c

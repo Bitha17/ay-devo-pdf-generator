@@ -16,7 +16,7 @@ from markupsafe import Markup, escape
 
 from flask import (
     Flask, render_template, request, redirect, url_for,
-    session, g, send_file, send_from_directory, abort, flash, jsonify,
+    session, g, send_file, send_from_directory, abort, flash, jsonify, make_response,
 )
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -25,6 +25,8 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from parser import parse_txt_file, parse_docx_paragraphs as parse_ay_docx_paragraphs
 from parser_umum import parse_docx_file
 from pdfgen import build_pdf
+import render
+import templates_default
 from content import (
     make_slug, make_slug_umum, extract_title, parse_id_date,
     DAY_NAMES_ID, format_id_date, format_period, ID_MONTHS_NAME,
@@ -1339,6 +1341,172 @@ def contrib_week_publish(week_id):
         return redirect(url_for("contrib_dashboard"))
 
     return render_template("contrib_publish.html", week=week, days=days)
+
+
+# ---------------------------------------------------------- PDF design editor
+def design_actor():
+    """Who is editing designs: ('admin', None), ('contrib', contributor) or None."""
+    if session.get("admin"):
+        return "admin", None
+    contributor = current_contributor()
+    return ("contrib", contributor) if contributor else None
+
+
+def require_designer(view):
+    """Admin or any signed-in contributor may open/draft designs; only the
+    admin may publish (see design_publish)."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not design_actor():
+            if request.path.startswith("/admin/design/api/"):
+                abort(401)
+            return redirect(url_for("login", mode="super", next=request.path))
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def _division_arg(value=None):
+    division = value or request.args.get("division") or "ay"
+    if division not in ("ay", "umum"):
+        abort(400)
+    return division
+
+
+def _default_template(division):
+    return templates_default.ay() if division == "ay" else templates_default.umum()
+
+
+def _template_or_404(template_id):
+    row = db.get_template(template_id)
+    if not row:
+        abort(404)
+    return row
+
+
+def _author_label(actor):
+    kind, contributor = actor
+    return "admin" if kind == "admin" else f"contrib:{contributor['id']}"
+
+
+def _can_edit_template(row, actor):
+    kind, _ = actor
+    if kind == "admin":
+        return True
+    return row["status"] == "draft" and row["author"] == _author_label(actor)
+
+
+def _json_template(body):
+    try:
+        return render.validate_template(body)
+    except render.TemplateError as exc:
+        abort(make_response(jsonify(error=str(exc)), 400))
+
+
+@app.route("/admin/design/api/templates")
+@require_designer
+def design_list():
+    division = _division_arg()
+    live = db.get_live_template(division)
+    actor = design_actor()
+    rows = db.list_templates(division)
+    if actor[0] != "admin":  # contributors see the live design and their own drafts
+        mine = _author_label(actor)
+        rows = [r for r in rows if r["status"] == "live" or r["author"] == mine]
+    return jsonify(templates=rows, live_id=live[0] if live else None)
+
+
+@app.route("/admin/design/api/default/<division>")
+@require_designer
+def design_default(division):
+    return jsonify(template=_default_template(_division_arg(division)))
+
+
+@app.route("/admin/design/api/template/<int:template_id>")
+@require_designer
+def design_get(template_id):
+    row = _template_or_404(template_id)
+    actor = design_actor()
+    if actor[0] != "admin" and row["status"] != "live" and row["author"] != _author_label(actor):
+        abort(403)
+    return jsonify(id=row["id"], name=row["name"], status=row["status"], division=row["division"],
+                   author=row["author"], template=row["template"])
+
+
+@app.route("/admin/design/api/template", methods=["POST"])
+@require_designer
+def design_save():
+    """Create a draft, or update a draft you may edit. Live designs are never
+    edited in place: saving from one creates a new draft."""
+    body = request.get_json(silent=True) or {}
+    division = _division_arg(body.get("division"))
+    name = str(body.get("name") or "Untitled design").strip()[:80]
+    template = _json_template(body.get("template"))
+    actor = design_actor()
+    template_id = body.get("id")
+    if template_id:
+        row = _template_or_404(int(template_id))
+        if row["status"] == "draft" and _can_edit_template(row, actor):
+            db.update_template(row["id"], name, template)
+            return jsonify(id=row["id"], status="draft")
+    new_id = db.save_template(division, name, template, status="draft", author=_author_label(actor))
+    return jsonify(id=new_id, status="draft")
+
+
+@app.route("/admin/design/api/publish/<int:template_id>", methods=["POST"])
+@require_admin
+def design_publish(template_id):
+    _template_or_404(template_id)
+    db.publish_template(template_id)
+    return jsonify(ok=True)
+
+
+@app.route("/admin/design/api/template/<int:template_id>", methods=["DELETE"])
+@require_designer
+def design_delete(template_id):
+    row = _template_or_404(template_id)
+    if row["status"] == "live" or not _can_edit_template(row, design_actor()):
+        abort(403)
+    db.delete_template(template_id)
+    return jsonify(ok=True)
+
+
+@app.route("/admin/design/api/assets")
+@require_designer
+def design_assets():
+    """Image references a design may use (bundled icons + static art)."""
+    found = []
+    for folder in ("icons", "static"):
+        base = os.path.join(BASE_DIR, folder)
+        for name in sorted(os.listdir(base)):
+            if name.lower().endswith((".png", ".jpg", ".jpeg")):
+                found.append(f"{folder}/{name}")
+    return jsonify(images=found, fonts=sorted(render.FONT_FILES), tokens=["bg", "cover"])
+
+
+def _preview_data(division):
+    """Newest real devotion for the division (first day only), else a tiny sample."""
+    devs = db.list_all(division)
+    if devs:
+        data = dict(devs[0]["data"])
+        data["days"] = data["days"][:1]
+        return data, devs[0].get("image_path")
+    day = {"date": "Minggu, 7 Juni 2026", "author": "", "theme": "Tema contoh", "verse": "Yunus 1:1-2",
+           "key_message": "Pesan kunci contoh", "context": "Konteks contoh.", "firman_kristus": "Firman Kristus contoh.",
+           "m1": "M1 contoh", "m3": "M3 contoh", "m4": "Satu\nDua", "questions": ["Pertanyaan satu?"], "aplikasi": ["Aplikasi satu."]}
+    return {"week": "Week 1", "month": "Juni 2026", "period": "1-7 Juni", "title": "Contoh", "days": [day]}, None
+
+
+@app.route("/admin/design/api/preview", methods=["POST"])
+@require_designer
+def design_preview():
+    body = request.get_json(silent=True) or {}
+    division = _division_arg(body.get("division"))
+    template = _json_template(body.get("template"))
+    data, image_key = _preview_data(division)
+    default_cover = os.path.join(BASE_DIR, FIXED_BG)
+    with local_asset(key_for(image_key), default_cover) as cover, current_bg() as bg:
+        buffer = render.render_pdf(template, data, cover, bg if division == "ay" else None)
+    return send_file(buffer, mimetype="application/pdf", download_name="preview.pdf")
 
 
 if __name__ == "__main__":
