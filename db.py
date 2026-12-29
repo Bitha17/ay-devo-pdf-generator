@@ -530,6 +530,26 @@ def create_week_from_devotion(dev, start_date, day_specs, division):
     return week_id
 
 
+def writer_stats(division, since_date):
+    """Per writer: days taken, approved and still open, for weeks starting on/after since_date (ISO)."""
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.id, c.name, c.role,
+                   COUNT(x.id) AS taken,
+                   SUM(CASE WHEN x.status = 'approved' THEN 1 ELSE 0 END) AS approved,
+                   SUM(CASE WHEN x.status IN ('draft', 'changes_requested') THEN 1 ELSE 0 END) AS pending,
+                   MAX(x.start_date) AS last_week
+            FROM contributors c
+            LEFT JOIN (SELECT d.id, d.status, d.assigned_to, w.start_date
+                       FROM day_drafts d JOIN umum_weeks w ON w.id = d.week_id
+                       WHERE w.start_date >= ?) x ON x.assigned_to = c.id
+            WHERE c.division = ?
+            GROUP BY c.id ORDER BY approved DESC, taken DESC, c.name
+            """, (since_date, division)).fetchall()
+    return [{**dict(r), "approved": r["approved"] or 0, "pending": r["pending"] or 0} for r in rows]
+
+
 def set_week_deadline(week_id, deadline_utc_iso):
     with _connect() as conn:
         conn.execute("UPDATE umum_weeks SET deadline = ? WHERE id = ?", (deadline_utc_iso or None, week_id))

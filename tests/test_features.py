@@ -285,3 +285,26 @@ class BoardTests(unittest.TestCase):
         r = c.get("/admin/board")
         self.assertEqual(r.status_code, 200)
         self.assertIn(b"Week board", r.data)
+
+
+class StatsTests(unittest.TestCase):
+    def test_writer_stats_counts(self):
+        from datetime import date
+        from werkzeug.security import generate_password_hash
+        db.init_db()
+        em = f"st{db._now_iso()}@x.test"
+        db.create_contributor("Stat Writer", em, generate_password_hash("pw-12345-pw"), "writer", "ay")
+        w = db.get_contributor_by_email(em)
+        wid = db.create_week(date(2035, 4, 1), [("Senin", "1"), ("Selasa", "2")], division="ay")
+        ds = db.list_day_drafts(wid)
+        db.claim_draft(ds[0]["id"], w["id"]); db.claim_draft(ds[1]["id"], w["id"])
+        db.review_draft(ds[0]["id"], "approved")
+        row = [r for r in db.writer_stats("ay", "2035-01-01") if r["id"] == w["id"]][0]
+        self.assertEqual((row["taken"], row["approved"], row["pending"]), (2, 1, 1))
+        old = [r for r in db.writer_stats("ay", "2036-01-01") if r["id"] == w["id"]][0]
+        self.assertEqual(old["taken"], 0)
+        c = A.app.test_client()
+        self.assertEqual(c.get("/admin/stats").status_code, 302)
+        with c.session_transaction() as s:
+            s["admin"] = True
+        self.assertEqual(c.get("/admin/stats?months=6").status_code, 200)

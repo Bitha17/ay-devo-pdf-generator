@@ -773,6 +773,20 @@ def board_rows():
     return rows
 
 
+@app.route("/admin/stats")
+def admin_stats():
+    """Who wrote how many days recently, per division."""
+    if not session.get("admin"):
+        return redirect(url_for("login", mode="super", next=request.path))
+    try:
+        months = max(1, min(24, int(request.args.get("months", 3))))
+    except ValueError:
+        months = 3
+    since = (date.today() - timedelta(days=30 * months)).isoformat()
+    return render_template("admin_stats.html", months=months,
+                           stats={"AY": db.writer_stats("ay", since), "Umum": db.writer_stats("umum", since)})
+
+
 @app.route("/admin/board")
 def admin_board():
     """One screen for every week across AY and Umum, urgent first."""
