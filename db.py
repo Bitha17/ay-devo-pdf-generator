@@ -26,7 +26,10 @@ PDF_DIR = os.path.join(DATA_DIR, "pdfs")         # generated PDFs
 DB_PATH = os.path.join(DATA_DIR, "devo.db")
 
 for d in (DATA_DIR, UPLOAD_DIR, PDF_DIR):
-    os.makedirs(d, exist_ok=True)
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass  # read-only filesystem (serverless): files live in the database instead
 
 
 def _connect():

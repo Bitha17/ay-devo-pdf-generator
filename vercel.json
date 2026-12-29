@@ -1,0 +1,9 @@
+{
+  "regions": ["sin1"],
+  "functions": {
+    "app.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{tests/**,scripts/**,data/**,*.md,render.yaml,requirements-r2.txt}"
+    }
+  }
+}

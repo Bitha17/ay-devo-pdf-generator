@@ -885,7 +885,12 @@ def track_visit(response):
         started = getattr(g, "t0", None)
         ms = (time.perf_counter() - started) * 1000 if started else 0.0
         args = ("GET", path, response.status_code, ms, response.calculate_content_length() or 0, token)
-        threading.Thread(target=_record_quietly, args=args, daemon=True).start()
+        if os.environ.get("VERCEL"):
+            # Serverless instances can be frozen once the response is sent, so a
+            # background thread may never finish: record inside the request.
+            _record_quietly(*args)
+        else:
+            threading.Thread(target=_record_quietly, args=args, daemon=True).start()
     except Exception:
         pass
     return response
