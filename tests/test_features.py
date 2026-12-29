@@ -349,3 +349,9 @@ class BibleTextTests(unittest.TestCase):
         import cards
         png = cards.day_card("ay", {"theme": "T", "verse": "Yoh 3:16", "date": "d"}, verse_text="kata " * 200)
         self.assertEqual(png[:4], b"\x89PNG")
+
+
+class ProgressScriptTests(unittest.TestCase):
+    def test_readers_include_progress_script(self):
+        c = A.app.test_client()
+        self.assertEqual(c.get("/static/progress.js").status_code, 200)
