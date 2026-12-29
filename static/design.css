@@ -72,3 +72,6 @@ button:disabled { opacity: .45; cursor: default; }
 .blk > .bh button { padding: 0 6px; }
 .blk > .bb { padding: 6px 8px; display: none; }
 .blk.open > .bb { display: block; }
+.stage { padding-top: 0; }
+.tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; padding: 8px 12px; background: #e3e5e9; border-bottom: 1px solid var(--line); }
+.tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }

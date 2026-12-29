@@ -25,7 +25,7 @@
     division: document.body.dataset.division,
     isAdmin: document.body.dataset.admin === "1",
     tpl: null, id: null, name: "", status: "draft",
-    sel: -1, zoom: 1, hist: [], hi: -1,
+    sel: -1, pg: 0, zoom: 1, hist: [], hi: -1,
     sample: { day: {}, week: "", month: "", page: 1 },
     assets: { images: [], fonts: [], tokens: [] }, list: [], liveId: null,
     guides: [], blockOpen: {}
@@ -49,7 +49,8 @@
   // -------------------------------------------------------------- helpers
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function round(n) { return Math.round(n * 10) / 10; }
-  function elements() { return S.tpl.day.elements; }
+  function pageObj() { return S.pg === 0 ? S.tpl.day : S.tpl.extra_pages[S.pg - 1]; }
+  function elements() { return pageObj().elements; }
   function cur() { return S.sel >= 0 ? elements()[S.sel] : null; }
   function field(path) {
     var v = S.sample;
@@ -89,6 +90,7 @@
   function restore(i) {
     if (i < 0 || i >= S.hist.length) return;
     S.hi = i; S.tpl = JSON.parse(S.hist[i]);
+    if (S.pg > (S.tpl.extra_pages || []).length) S.pg = 0;
     if (S.sel >= elements().length) S.sel = -1;
     full(); markDirty();
   }
@@ -200,7 +202,7 @@
   function drawPage() {
     var p = $("#page");
     p.innerHTML = "";
-    var bg = S.tpl.day.background || { type: "none" };
+    var bg = pageObj().background || { type: "none" };
     if (bg.type === "image") p.style.background = "#444 url(" + imgUrl(bg.ref) + ") center/100% 100% no-repeat";
     else if (bg.type === "color") p.style.background = bg.value || "#fff";
     else p.style.background = "#fff";
@@ -249,7 +251,29 @@
     if (S.sel === i) S.sel = j; else if (S.sel === j) S.sel = i;
     pushHistory(); full();
   }
-  function full() { drawPage(); drawLayers(); drawProps(); drawPageProps(); layoutZoom(); }
+
+  // ---- pages: every day can span several pages (page 1 + extra pages)
+  function drawTabs() {
+    var box = $("#pageTabs"); box.innerHTML = "";
+    var n = 1 + (S.tpl.extra_pages || []).length;
+    for (var i = 0; i < n; i++) (function (i) {
+      box.appendChild(el_("button", { "class": i === S.pg ? "on" : "", text: "Page " + (i + 1), onclick: function () { S.pg = i; S.sel = -1; full(); } }));
+    })(i);
+    if (n < 6) box.appendChild(el_("button", { title: "Add a page to every day", text: "+", onclick: function () {
+      S.tpl.extra_pages = S.tpl.extra_pages || [];
+      S.tpl.extra_pages.push({ background: clone(S.tpl.day.background || { type: "none" }), elements: [] });
+      S.pg = n; S.sel = -1; pushHistory(); full();
+    } }));
+    if (S.pg > 0) box.appendChild(el_("button", { "class": "danger", title: "Remove this page", text: "Remove", onclick: function () {
+      if (!confirm("Remove page " + (S.pg + 1) + " from every day?")) return;
+      S.tpl.extra_pages.splice(S.pg - 1, 1); if (!S.tpl.extra_pages.length) delete S.tpl.extra_pages;
+      S.pg = Math.max(0, S.pg - 1); S.sel = -1; pushHistory(); full();
+    } }));
+    if (S.pg > 0) box.appendChild(el_("button", { title: "Copy elements from page 1", text: "Copy p1", onclick: function () {
+      pageObj().elements = clone(S.tpl.day.elements); S.sel = -1; pushHistory(); full();
+    } }));
+  }
+  function full() { drawTabs(); drawPage(); drawLayers(); drawProps(); drawPageProps(); layoutZoom(); }
 
   function select(i) { S.sel = i; drawPage(); drawLayers(); drawProps(); }
 
@@ -423,7 +447,7 @@
 
   function drawPageProps() {
     var box = $("#pageProps"); box.innerHTML = "";
-    var bg = S.tpl.day.background = S.tpl.day.background || { type: "none" };
+    var bg = pageObj().background = pageObj().background || { type: "none" };
     box.appendChild(sel("Background", bg, "type", [["none", "None (white)"], ["color", "Colour"], ["image", "Image"]], "none", drawPageProps));
     if (bg.type === "color") box.appendChild(color("Colour", bg, "value", "#ffffff"));
     if (bg.type === "image") box.appendChild(sel("Image", bg, "ref", S.assets.tokens.concat(S.assets.images), "bg"));
@@ -561,7 +585,7 @@
     });
   }
   function setTemplate(tpl, id, name, st) {
-    S.tpl = tpl; S.id = id; S.name = name; S.status = st; S.sel = -1;
+    S.tpl = tpl; S.id = id; S.name = name; S.status = st; S.sel = -1; S.pg = 0;
     S.hist = [snapshot()]; S.hi = 0; dirty = false;
     $("#tplName").value = name; status("");
     $("#deleteBtn").disabled = !(id && st === "draft");
@@ -601,7 +625,7 @@
   });
   $("#resetDefault").addEventListener("click", function () {
     if (!confirm("Replace the canvas with the built-in design? (Nothing is saved until you press Save.)")) return;
-    api("/admin/design/api/default/" + S.division).then(function (r) { return r.json(); }).then(function (j) { S.tpl = j.template; S.sel = -1; pushHistory(); full(); });
+    api("/admin/design/api/default/" + S.division).then(function (r) { return r.json(); }).then(function (j) { S.tpl = j.template; S.sel = -1; S.pg = 0; pushHistory(); full(); });
   });
   $("#tplName").addEventListener("input", markDirty);
   $("#undo").addEventListener("click", function () { restore(S.hi - 1); });

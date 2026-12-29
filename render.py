@@ -326,8 +326,7 @@ def render_pdf(template, data, cover_path, bg_path=None, title=None):
     c = Canvas(buf, pagesize=A4)
     c.setTitle(title or "Devotion")
     assets = {"bg": bg_path, "cover": cover_path}
-    day_tpl = template["day"]
-    bgspec = day_tpl.get("background", {"type": "none"})
+    pages = [template["day"]] + list(template.get("extra_pages") or [])
 
     # page 1: cover
     if cover_path:
@@ -337,17 +336,19 @@ def render_pdf(template, data, cover_path, bg_path=None, title=None):
     base = {k: data.get(k, "") for k in ("week", "month", "period", "title")}
     for n, day in enumerate(data["days"], start=1):
         ctx = dict(base, day=day, page=n)
-        if bgspec.get("type") == "image":
-            p = assets.get(bgspec.get("ref"), None) or _resolve_image(bgspec.get("ref", ""), assets)
-            if p:
-                c.drawImage(p, 0, 0, width=PAGE_W, height=PAGE_H)
-        elif bgspec.get("type") == "color":
-            c.saveState()
-            c.setFillColor(_color(bgspec.get("value"), "#FFFFFF"))
-            c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
-            c.restoreState()
-        draw_page(c, day_tpl.get("elements", []), ctx, assets)
-        c.showPage()
+        for page_tpl in pages:  # every day can span several pages
+            bgspec = page_tpl.get("background", {"type": "none"})
+            if bgspec.get("type") == "image":
+                p = assets.get(bgspec.get("ref"), None) or _resolve_image(bgspec.get("ref", ""), assets)
+                if p:
+                    c.drawImage(p, 0, 0, width=PAGE_W, height=PAGE_H)
+            elif bgspec.get("type") == "color":
+                c.saveState()
+                c.setFillColor(_color(bgspec.get("value"), "#FFFFFF"))
+                c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
+                c.restoreState()
+            draw_page(c, page_tpl.get("elements", []), ctx, assets)
+            c.showPage()
     c.save()
     buf.seek(0)
     return buf
@@ -356,7 +357,7 @@ def render_pdf(template, data, cover_path, bg_path=None, title=None):
 # ------------------------------- validation --------------------------------
 ELEMENT_TYPES = ("text", "stack", "bullets", "image", "rect")
 BLOCK_KINDS = ("heading", "label", "paragraphs", "numbered", "spacer", "rule", "row")
-MAX_ELEMENTS, MAX_BLOCKS = 60, 60
+MAX_ELEMENTS, MAX_BLOCKS, MAX_EXTRA_PAGES = 60, 60, 5
 _STR_LIMIT = 2000
 _NUM_KEYS = ("x", "y", "w", "h", "size", "leading", "leftIndent", "firstLineIndent",
              "spaceBefore", "spaceAfter", "icon_w", "icon_h", "split", "thickness",
@@ -413,7 +414,19 @@ def validate_template(tpl):
     """Return a cleaned copy of an untrusted template or raise TemplateError."""
     if not isinstance(tpl, dict) or not isinstance(tpl.get("day"), dict):
         raise TemplateError("template needs a 'day' page")
-    day = tpl["day"]
+    extra = tpl.get("extra_pages") or []
+    if not isinstance(extra, list) or len(extra) > MAX_EXTRA_PAGES:
+        raise TemplateError("too many extra pages")
+    out = {"version": 1, "name": _str(str(tpl.get("name", ""))[:80]),
+           "division": tpl.get("division", ""), "day": _clean_page(tpl["day"])}
+    if extra:
+        out["extra_pages"] = [_clean_page(p) for p in extra]
+    return out
+
+
+def _clean_page(day):
+    if not isinstance(day, dict):
+        raise TemplateError("bad page")
     bg = day.get("background") or {"type": "none"}
     if bg.get("type") == "image":
         bgc = {"type": "image", "ref": _str(bg.get("ref", "bg"))}
@@ -457,9 +470,7 @@ def validate_template(tpl):
                 raise TemplateError("too many blocks")
             c["blocks"] = [_clean_block(b) for b in blocks]
         clean_els.append(c)
-    return {"version": 1, "name": _str(str(tpl.get("name", ""))[:80]),
-            "division": tpl.get("division", ""),
-            "day": {"background": bgc, "elements": clean_els}}
+    return {"background": bgc, "elements": clean_els}
 
 
 def _clean_block(b):

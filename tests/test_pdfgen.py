@@ -45,5 +45,31 @@ class BuildPdfTests(unittest.TestCase):
         self.assertTrue(buf.read(5).startswith(b"%PDF"))
 
 
+
+class MultiPageTests(unittest.TestCase):
+    def _pages(self, tpl, days=2):
+        import re
+        data = dict(DATA, days=[DAY] * days)
+        buf, _ = pdfgen.build_pdf("ay", data, COVER, template=tpl)
+        return len(re.findall(rb"/Type\s*/Page[^s]", buf.read()))
+
+    def test_extra_pages_multiply_per_day(self):
+        import render
+        tpl = templates_default.ay()
+        self.assertEqual(self._pages(tpl), 3)  # cover + 2 days
+        tpl["extra_pages"] = [{"background": {"type": "color", "value": "#EEEEEE"},
+                               "elements": [{"type": "text", "id": "t", "x": 50, "y": 50, "w": 300, "h": 30,
+                                             "bind": "day.theme", "size": 14}]}]
+        tpl = render.validate_template(tpl)
+        self.assertEqual(len(tpl["extra_pages"]), 1)
+        self.assertEqual(self._pages(tpl), 5)  # cover + 2 days x 2 pages
+
+    def test_too_many_extra_pages_rejected(self):
+        import render
+        tpl = templates_default.ay()
+        tpl["extra_pages"] = [{"elements": []}] * 6
+        with self.assertRaises(render.TemplateError):
+            render.validate_template(tpl)
+
 if __name__ == "__main__":
     unittest.main()
