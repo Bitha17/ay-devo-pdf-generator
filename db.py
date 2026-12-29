@@ -513,6 +513,23 @@ def assign_draft(draft_id, contributor_id):
         )
 
 
+def create_week_from_devotion(dev, start_date, day_specs, division):
+    """Copy a published devotion's days into a brand-new week as submitted
+    drafts (so the lead only has to review and approve). Returns the week id."""
+    week_id = create_week(start_date, day_specs, division)
+    drafts = list_day_drafts(week_id)
+    old_days = (dev.get("data") or {}).get("days", [])
+    for draft, old in zip(drafts, old_days):
+        qs = [{"text": str(q), "verse": ""} for q in (old.get("questions") or [])]
+        save_draft_content(
+            draft["id"], old.get("theme", ""), old.get("verse", ""), old.get("context", ""),
+            old.get("firman_kristus", ""), qs, "submitted",
+            key_message=old.get("key_message", ""), m1=old.get("m1", ""), m3=old.get("m3", ""),
+            m4=old.get("m4", ""), aplikasi=list(old.get("aplikasi") or []),
+        )
+    return week_id
+
+
 def set_week_deadline(week_id, deadline_utc_iso):
     with _connect() as conn:
         conn.execute("UPDATE umum_weeks SET deadline = ? WHERE id = ?", (deadline_utc_iso or None, week_id))

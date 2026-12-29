@@ -1166,6 +1166,52 @@ def contrib_dashboard():
     )
 
 
+def week_day_specs(division, start_date):
+    """(day_names, specs) for a new week, or (None, error message)."""
+    if division == "ay":
+        if start_date.weekday() != 6:
+            return None, "AY weeks always start on a Sunday — pick a Sunday date."
+        day_names = ["Minggu"] + DAY_NAMES_ID[:-1]
+    else:
+        if start_date.weekday() != 0:
+            return None, "Umum weeks always start on a Monday — pick a Monday date."
+        day_names = DAY_NAMES_ID
+    return [(name, format_id_date(start_date + timedelta(days=i), name)) for i, name in enumerate(day_names)], None
+
+
+@app.route("/admin/reuse/<slug>", methods=["GET", "POST"])
+def admin_reuse(slug):
+    """Start a new week from an old devotion (dates shifted, content copied)."""
+    dev = db.get_by_slug(slug, include_unpublished=True)
+    if not dev:
+        abort(404)
+    division = dev["division"]
+    if not can_manage_division(division):
+        return redirect(url_for("login", mode="super", next=request.path))
+    target = 6 if division == "ay" else 0
+    if request.method == "POST":
+        try:
+            start_date = datetime.strptime(request.form.get("start_date", ""), "%Y-%m-%d").date()
+        except ValueError:
+            flash("Pick a valid start date.")
+            return redirect(url_for("admin_reuse", slug=slug))
+        specs, error = week_day_specs(division, start_date)
+        if error:
+            flash(error)
+            return redirect(url_for("admin_reuse", slug=slug))
+        if any(w["start_date"] == start_date.isoformat() for w in db.list_weeks(division)):
+            flash("There is already a week starting on that date.")
+            return redirect(url_for("admin_reuse", slug=slug))
+        week_id = db.create_week_from_devotion(dev, start_date, specs, division)
+        db.set_week_deadline(week_id, default_deadline(start_date).isoformat())
+        flash("New week created from the old devotion — review and approve each day, then publish.")
+        return redirect(url_for("contrib_week", week_id=week_id))
+    today = date.today()
+    suggested = today + timedelta(days=(target - today.weekday()) % 7 or 7)
+    return render_template("admin_reuse.html", dev=dev, suggested=suggested.isoformat(),
+                           weekday="Sunday" if division == "ay" else "Monday")
+
+
 @app.route("/contrib/weeks/new", methods=["POST"])
 @require_lead
 def contrib_week_new():
@@ -1176,23 +1222,10 @@ def contrib_week_new():
     except ValueError:
         flash("Pick a valid start date.")
         return redirect(url_for("contrib_dashboard"))
-    # Umum weeks run Senin->Minggu (start on a Monday); AY weeks run
-    # Minggu->Sabtu (start on a Sunday) — matching how each division's own
-    # source docs are laid out (see admin.html's AY format guide).
-    if division == "ay":
-        if start_date.weekday() != 6:
-            flash("AY weeks always start on a Sunday — pick a Sunday date.")
-            return redirect(url_for("contrib_dashboard"))
-        day_names = ["Minggu"] + DAY_NAMES_ID[:-1]
-    else:
-        if start_date.weekday() != 0:
-            flash("Umum weeks always start on a Monday — pick a Monday date.")
-            return redirect(url_for("contrib_dashboard"))
-        day_names = DAY_NAMES_ID
-    day_specs = [
-        (name, format_id_date(start_date + timedelta(days=i), name))
-        for i, name in enumerate(day_names)
-    ]
+    day_specs, error = week_day_specs(division, start_date)
+    if error:
+        flash(error)
+        return redirect(url_for("contrib_dashboard"))
     week_id = db.create_week(start_date, day_specs, division)
     db.set_week_deadline(week_id, default_deadline(start_date).isoformat())
     flash("New week created — writers can sign up for days. Default deadline: Saturday 10:00 WIB before the week (change it below).")

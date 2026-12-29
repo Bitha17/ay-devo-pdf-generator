@@ -243,3 +243,26 @@ class WeekMessageTests(unittest.TestCase):
         rem = A.week_message(week, days, by_id, "reminder", "https://x/")
         self.assertIn("Minggu (Siti) (belum dikirim)".replace(" (belum", " (belum"), rem.replace("— ", "")) if False else self.assertIn("Siti", rem)
         self.assertIn("Senin — belum ada penulis", rem)
+
+
+class ReuseTests(unittest.TestCase):
+    def test_reuse_copies_days_into_new_week(self):
+        from datetime import date, datetime, timezone
+        db.init_db()
+        parsed = {"title": "T", "week": "Week 1", "month": "Jan", "period": "p", "days": [
+            {"date": f"d{i}", "theme": f"Theme{i}", "verse": "Yoh 3:16", "key_message": "k",
+             "context": "c", "firman_kristus": "f", "m1": "a", "m3": "b", "m4": "c",
+             "questions": ["q1 (Yoh 1:1)", "q2"], "aplikasi": ["x"]} for i in range(7)]}
+        slug = f"ay-reuse-{db._now_iso()}"
+        db.upsert_devotion(slug, "T", "Week 1", "Jan", "p", datetime(2020, 1, 1, tzinfo=timezone.utc),
+                           parsed, "x.pdf", "", "", division="ay")
+        dev = db.get_by_slug(slug, include_unpublished=True)
+        specs, err = A.week_day_specs("ay", date(2034, 2, 5))
+        self.assertIsNone(err)
+        wid = db.create_week_from_devotion(dev, date(2034, 2, 5), specs, "ay")
+        days = db.list_day_drafts(wid)
+        self.assertEqual(len(days), 7)
+        self.assertEqual(days[3]["theme"], "Theme3")
+        self.assertEqual(days[0]["status"], "submitted")
+        self.assertEqual(days[0]["questions"][0]["text"], "q1 (Yoh 1:1)")
+        self.assertIsNotNone(A.week_day_specs("ay", date(2034, 2, 6))[1])

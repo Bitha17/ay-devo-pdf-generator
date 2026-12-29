@@ -1,0 +1,16 @@
+{% extends "base_umum.html" %}
+{% block title %}Reuse devotion{% endblock %}
+{% block content %}
+<div class="contrib-heading">
+  <div><p class="eyebrow">{{ 'AY' if dev.division == 'ay' else 'Umum' }}</p><h2>Use this devotion again</h2></div>
+  <a class="iconbtn" href="{{ url_for('admin' if dev.division == 'ay' else 'admin_umum') }}">← Back</a>
+</div>
+<p class="sub"><strong>{{ dev.title or dev.period }}</strong> · {{ dev.period }}{% if dev.week %} · {{ dev.week }}{% endif %}</p>
+<p class="sub">Copies every day (theme, verse, text, questions, applications) into a new week with new dates.
+The days arrive as <em>submitted</em>, so the lead only has to review, edit if needed, approve, and publish.</p>
+<form method="post" class="formcard">
+  <label>New week start date ({{ weekday }})</label>
+  <input type="date" name="start_date" value="{{ suggested }}" required>
+  <div class="actions"><button class="btn primary" type="submit">Create week from this devotion</button></div>
+</form>
+{% endblock %}
