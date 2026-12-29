@@ -115,3 +115,21 @@ class DesignImageUploadTests(unittest.TestCase):
                                         data={"file": (io.BytesIO(b"x"), "x.png")})
         self.assertEqual(anon.status_code, 401)
         self.assertEqual(self.admin.get("/admin/design/upload/..%2Fsecret").status_code, 404)
+
+
+class CopyDesignTests(unittest.TestCase):
+    def test_copy_to_other_division_makes_draft(self):
+        import templates_default
+        c = A.app.test_client()
+        with c.session_transaction() as s:
+            s["admin"] = True
+        tpl = templates_default.ay()
+        r = c.post("/admin/design/api/copy", json={"to": "umum", "name": "Mine", "from": "ay", "template": tpl})
+        self.assertEqual(r.status_code, 200)
+        j = r.get_json()
+        self.assertEqual((j["division"], j["status"]), ("umum", "draft"))
+        got = c.get(f"/admin/design/api/template/{j['id']}").get_json()
+        self.assertEqual(got["division"], "umum")
+        self.assertEqual(got["template"]["division"], "umum")
+        self.assertEqual(c.post("/admin/design/api/copy", json={"to": "bad", "template": tpl}).status_code, 400)
+        c.delete(f"/admin/design/api/template/{j['id']}")

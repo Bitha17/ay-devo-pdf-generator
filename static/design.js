@@ -654,6 +654,19 @@
       .then(function () { S.status = "live"; status("Published — new PDFs use this design"); return refreshList(); })
       .catch(function (e) { status(e.message, true); });
   });
+  var other = S.division === "ay" ? "umum" : "ay";
+  $("#copyOtherBtn").textContent = "Copy to " + (other === "ay" ? "AY" : "Umum");
+  function copyTo(to) {
+    var name = $("#tplName").value.trim() || "Untitled design";
+    status("Copying…");
+    return api("/admin/design/api/copy", { method: "POST", body: { to: to, name: name, from: S.division, template: S.tpl } })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (to === S.division) { return refreshList().then(function () { return loadId(j.id); }).then(function () { status("Saved as copy"); }); }
+        status("Copied to " + (to === "ay" ? "AY" : "Umum") + " as a draft — open that division to edit it");
+      }).catch(function (e) { status(e.message, true); });
+  }
+  $("#copyBtn").addEventListener("click", function () { copyTo(S.division); });
+  $("#copyOtherBtn").addEventListener("click", function () { copyTo(other); });
   $("#deleteBtn").addEventListener("click", function () {
     if (!S.id || !confirm("Delete this draft?")) return;
     api("/admin/design/api/template/" + S.id, { method: "DELETE" }).then(function () { S.id = null; return refreshList().then(loadDefault); })

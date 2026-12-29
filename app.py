@@ -1792,6 +1792,26 @@ def design_save():
     return jsonify(id=new_id, status="draft")
 
 
+@app.route("/admin/design/api/copy", methods=["POST"])
+@require_designer
+def design_copy():
+    """Copy a design (saved or the one on screen) into AY or Umum as a new draft.
+    Elements are kept; the target division's own cover/background art is not
+    touched, so check the preview after copying."""
+    body = request.get_json(silent=True) or {}
+    to = _division_arg(body.get("to"))
+    template = _json_template(body.get("template"))
+    template["division"] = to
+    name = str(body.get("name") or "Copied design").strip()[:70]
+    src = str(body.get("from") or "")
+    if src and src != to:
+        name = f"{name} (from {src})"[:80]
+    else:
+        name = f"{name} (copy)"[:80]
+    new_id = db.save_template(to, name, template, status="draft", author=_author_label(design_actor()))
+    return jsonify(id=new_id, division=to, name=name, status="draft")
+
+
 @app.route("/admin/design/api/publish/<int:template_id>", methods=["POST"])
 @require_admin
 def design_publish(template_id):
