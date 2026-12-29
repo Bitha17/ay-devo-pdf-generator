@@ -35,6 +35,15 @@ class DesignApiTests(unittest.TestCase):
         self.assertEqual(db.get_template(tid)["name"], "v1")
         self.assertEqual(self.admin.delete(f"/admin/design/api/template/{tid}").status_code, 403)
 
+    def test_editor_page_and_sample(self):
+        self.assertEqual(self.anon.get("/admin/design").status_code, 302)
+        r = self.admin.get("/admin/design?division=umum")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"design.js", r.data)
+        j = self.admin.get("/admin/design/api/sample/ay").get_json()
+        self.assertIn("day", j)
+        self.assertEqual(self.anon.get("/admin/design/api/sample/ay").status_code, 401)
+
     def test_invalid_template_rejected(self):
         bad = templates_default.ay()
         bad["day"]["elements"][0]["font"] = "NoSuchFont"

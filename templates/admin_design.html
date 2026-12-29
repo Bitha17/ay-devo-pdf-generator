@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF design editor · AbbaYouth Devotion</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='design.css') }}">
+<style>
+{% for name, rel in fonts.items() %}
+@font-face { font-family: "{{ name }}"; src: url("/assets/fonts/{{ rel }}"); }
+{% endfor %}
+</style>
+</head>
+<body data-division="{{ division }}" data-admin="{{ 1 if is_admin else 0 }}">
+<header class="bar">
+  <a class="back" href="{{ url_for('admin') }}">← Admin</a>
+  <div class="seg" id="divSeg">
+    <a href="?division=ay" class="{{ 'on' if division == 'ay' }}">AY</a>
+    <a href="?division=umum" class="{{ 'on' if division == 'umum' }}">Umum</a>
+  </div>
+  <select id="tplSelect" title="Design version"></select>
+  <input id="tplName" placeholder="Design name" maxlength="80">
+  <span class="sp"></span>
+  <button id="undo" title="Undo (⌘Z)">↶</button>
+  <button id="redo" title="Redo (⇧⌘Z)">↷</button>
+  <span class="zoom"><button id="zoomOut">−</button><span id="zoomLbl">100%</span><button id="zoomIn">+</button><button id="zoomFit">Fit</button></span>
+  <label class="chk"><input type="checkbox" id="snapOn" checked> Snap</label>
+  <label class="chk"><input type="checkbox" id="liveOn"> Live preview</label>
+  <button id="previewBtn">Preview PDF</button>
+  <button id="saveBtn" class="primary">Save draft</button>
+  {% if is_admin %}<button id="publishBtn" class="ok">Publish</button>{% endif %}
+  <button id="deleteBtn" class="danger" title="Delete this draft">Delete</button>
+  <span id="status" class="status"></span>
+</header>
+
+<main class="work">
+  <aside class="left">
+    <div class="panel-h">Add</div>
+    <div class="adds">
+      <button data-add="text">Text</button>
+      <button data-add="bound">Field</button>
+      <button data-add="image">Image</button>
+      <button data-add="rect">Box</button>
+      <button data-add="bullets">Bullets</button>
+      <button data-add="stack">Section stack</button>
+    </div>
+    <div class="panel-h">Layers <small>(top = front)</small></div>
+    <ul id="layers"></ul>
+    <div class="panel-h">Page</div>
+    <div id="pageProps"></div>
+    <button id="resetDefault" class="linkish">Reset to built-in design</button>
+  </aside>
+
+  <section class="stage" id="stage">
+    <div class="page-wrap" id="pageWrap"><div class="page" id="page"></div></div>
+  </section>
+
+  <aside class="right">
+    <div class="panel-h" id="propsTitle">Properties</div>
+    <div id="props"><p class="hint">Select an element on the page.<br>Drag to move · handles to resize · arrows to nudge · double-click text to edit.</p></div>
+  </aside>
+
+  <aside class="preview" id="previewPane" hidden>
+    <div class="panel-h">PDF preview <small>(newest devotion, first day)</small> <button id="closePreview">×</button></div>
+    <iframe id="previewFrame" title="PDF preview"></iframe>
+  </aside>
+</main>
+<script src="{{ url_for('static', filename='design.js') }}"></script>
+</body>
+</html>

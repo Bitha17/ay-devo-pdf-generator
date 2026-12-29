@@ -1496,6 +1496,23 @@ def _preview_data(division):
     return {"week": "Week 1", "month": "Juni 2026", "period": "1-7 Juni", "title": "Contoh", "days": [day]}, None
 
 
+@app.route("/admin/design")
+@require_designer
+def design_page():
+    division = _division_arg()
+    actor = design_actor()
+    return render_template("admin_design.html", division=division, is_admin=actor[0] == "admin",
+                           fonts=render.FONT_FILES)
+
+
+@app.route("/admin/design/api/sample/<division>")
+@require_designer
+def design_sample(division):
+    data, _ = _preview_data(_division_arg(division))
+    day = data["days"][0]
+    return jsonify(day=day, week=data.get("week", ""), month=data.get("month", ""), period=data.get("period", ""), page=1)
+
+
 @app.route("/admin/design/api/preview", methods=["POST"])
 @require_designer
 def design_preview():
