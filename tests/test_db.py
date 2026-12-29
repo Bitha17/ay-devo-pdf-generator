@@ -76,3 +76,18 @@ class Adapter(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SearchTests(unittest.TestCase):
+    def test_search_matches_any_day_text_and_requires_all_words(self):
+        devs = [
+            {"slug": "a", "title": "Rekonsiliasi", "period": "1-7 Juni", "data": {"days": [
+                {"date": "Senin", "theme": "Undangan", "verse": "Matius 22", "questions": ["Siapa yang diundang?"]}]}},
+            {"slug": "b", "title": "", "period": "8-14 Juni", "data": {"days": [{"theme": "Kasih", "verse": "Yohanes 3"}]}},
+        ]
+        self.assertEqual(len(db.search_devotions(devs, "")), 2)
+        r = db.search_devotions(devs, "matius undangan")
+        self.assertEqual([d["slug"] for d, _ in r], ["a"])
+        self.assertEqual(len(r[0][1]), 1)
+        self.assertEqual(db.search_devotions(devs, "matius yohanes"), [])
+        self.assertEqual([d["slug"] for d, _ in db.search_devotions(devs, "KASIH")], ["b"])

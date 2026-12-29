@@ -2,15 +2,21 @@
 {% block title %}Archive · Meditasi Firman{% endblock %}
 {% block content %}
 <h2 style="font-family:'Poynter',serif;font-weight:400;">Past devotions</h2>
-{% if not archive %}
-  <p style="color:var(--muted)">No devotions published yet.</p>
+<form method="get" style="display:flex;gap:8px;margin:0 0 14px">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search theme, verse, text…" style="flex:1;padding:10px;border:1px solid var(--line,#ccc);border-radius:8px;font:inherit">
+  <button class="btn primary" type="submit">Search</button>
+  {% if q %}<a class="btn" href="{{ url_for(request.endpoint) }}">Clear</a>{% endif %}
+</form>
+{% if not results %}
+  <p style="color:var(--muted)">{% if q %}No devotions match “{{ q }}”.{% else %}No devotions published yet.{% endif %}</p>
 {% else %}
 <ul class="list">
-  {% for dev in archive %}
+  {% for dev, hits in results %}
   <li>
     <a class="title" href="{{ url_for('devotion_umum', slug=dev.slug) }}" style="flex:1">
       {{ dev.title or dev.period }}
       <span class="sub" style="display:block">{{ dev.period }}</span>
+      {% for day in hits[:4] %}<span class="sub" style="display:block">· {{ day.date }} — {{ day.theme }}{% if day.verse %} ({{ day.verse }}){% endif %}</span>{% endfor %}
     </a>
   </li>
   {% endfor %}

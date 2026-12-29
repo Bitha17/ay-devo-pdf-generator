@@ -279,6 +279,29 @@ def list_published(division="ay"):
     return devs
 
 
+def search_devotions(devs, query):
+    """Filter devotions (already loaded) by a text query. Every word must match
+    somewhere in the title, period, or any day's theme/verse/key message/context/
+    Firman Kristus/questions. Returns [(devotion, [matching day dicts])]."""
+    words = [w for w in (query or "").lower().split() if w]
+    if not words:
+        return [(d, []) for d in devs]
+    out = []
+    for dev in devs:
+        head = " ".join(str(dev.get(k) or "") for k in ("title", "week", "month", "period")).lower()
+        days = (dev.get("data") or {}).get("days", [])
+        blobs = []
+        for day in days:
+            parts = [str(day.get(k) or "") for k in ("theme", "verse", "key_message", "context", "firman_kristus", "date")]
+            parts += [str(x) for x in (day.get("questions") or [])]
+            blobs.append(" ".join(parts).lower())
+        whole = head + " " + " ".join(blobs)
+        if all(w in whole for w in words):
+            hits = [days[i] for i, b in enumerate(blobs) if any(w in b for w in words)]
+            out.append((dev, hits))
+    return out
+
+
 def list_all(division="ay"):
     """Admin view: every devotion in a division, newest week first."""
     with _connect() as conn:

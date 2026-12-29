@@ -381,7 +381,8 @@ def devotion(slug):
 
 @app.route("/archive")
 def archive():
-    return render_template("archive.html", archive=db.list_published())
+    q = request.args.get("q", "").strip()[:100]
+    return render_template("archive.html", results=db.search_devotions(db.list_published(), q), q=q)
 
 
 @app.route("/d/<slug>/hero")
@@ -428,7 +429,8 @@ def devotion_umum(slug):
 
 @app.route("/umum/archive")
 def archive_umum():
-    return render_template("archive_umum.html", archive=db.list_published(division="umum"))
+    q = request.args.get("q", "").strip()[:100]
+    return render_template("archive_umum.html", results=db.search_devotions(db.list_published(division="umum"), q), q=q)
 
 
 @app.route("/umum/d/<slug>/pdf")
