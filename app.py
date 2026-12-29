@@ -1136,6 +1136,7 @@ def contrib_dashboard():
             w["days"] = db.list_day_drafts(w["id"])
             w["approved_count"] = sum(day["status"] == "approved" for day in w["days"])
             w["submitted_count"] = sum(day["status"] == "submitted" for day in w["days"])
+            w["unclaimed_count"] = sum(day["status"] == "unassigned" for day in w["days"])
             w["in_progress_count"] = sum(
                 day["status"] in ("draft", "changes_requested") for day in w["days"]
             )
@@ -1193,7 +1194,8 @@ def contrib_week_new():
         for i, name in enumerate(day_names)
     ]
     week_id = db.create_week(start_date, day_specs, division)
-    flash("New week created — assign writers to each day.")
+    db.set_week_deadline(week_id, default_deadline(start_date).isoformat())
+    flash("New week created — writers can sign up for days. Default deadline: Saturday 10:00 WIB before the week (change it below).")
     return redirect(url_for("contrib_week", week_id=week_id))
 
 
@@ -1235,6 +1237,70 @@ def deadline_info(week):
 @app.context_processor
 def deadline_helpers():
     return {"deadline_info": deadline_info}
+
+
+def default_deadline(start_date):
+    """Writing deadline: the Saturday on/before the day before the week starts, 10:00 local."""
+    d = start_date - timedelta(days=1)
+    while d.weekday() != 5:
+        d -= timedelta(days=1)
+    local = datetime(d.year, d.month, d.day, 10, 0, tzinfo=LOCAL_TZ)
+    return local.astimezone(timezone.utc)
+
+
+def week_message(week, days, writers_by_id, kind, base_url):
+    """Copy-paste WhatsApp text for a week: 'signup' invites volunteers for open
+    days, 'reminder' chases days that are claimed but unfinished."""
+    info = deadline_info(week)
+    is_ay = week["division"] == "ay"
+    title = "AbbaYouth Devotion" if is_ay else "Meditasi Firman"
+    lines = []
+    link = base_url.rstrip("/") + "/contrib"
+    if kind == "signup":
+        lines.append(f"*{title}* — penulis minggu {week['start_date']} 📝")
+        lines.append("Yuk daftar hari yang mau kamu tulis:")
+        lines.append("")
+        for d in days:
+            if d["status"] == "unassigned":
+                lines.append(f"▫️ {d['day_name']}, {d['date_str']} — _belum ada penulis_")
+            else:
+                who = writers_by_id.get(d["assigned_to"], {}).get("name", "sudah diambil")
+                lines.append(f"✅ {d['day_name']} — {who}")
+        if info:
+            lines += ["", f"Batas menulis: {info['text']}"]
+        lines += ["", f"Daftar di sini: {link}"]
+    else:
+        pending = [d for d in days if d["status"] in ("draft", "changes_requested")]
+        open_days = [d for d in days if d["status"] == "unassigned"]
+        lines.append(f"*{title}* — pengingat minggu {week['start_date']} ⏰")
+        if info:
+            lines.append(f"Batas menulis: {info['text']} ({info['label']})")
+        lines.append("")
+        for d in pending:
+            who = writers_by_id.get(d["assigned_to"], {}).get("name", "")
+            lines.append(f"✍️ {d['day_name']} — {who} (belum dikirim)".replace(" — (", " ("))
+        for d in open_days:
+            lines.append(f"▫️ {d['day_name']} — belum ada penulis")
+        if not pending and not open_days:
+            lines.append("Semua hari sudah ditulis, terima kasih! 🙏")
+        else:
+            lines += ["", f"Kirim lewat: {link}"]
+    return "\n".join(lines)
+
+
+@app.route("/contrib/weeks/<int:week_id>/message/<kind>")
+@require_lead
+def contrib_week_message(week_id, kind):
+    week = db.get_week(week_id)
+    if not week or kind not in ("signup", "reminder"):
+        abort(404)
+    if not can_manage_division(week["division"]):
+        abort(403)
+    writers = {c["id"]: c for c in db.list_contributors(week["division"])}
+    resp = make_response(week_message(week, db.list_day_drafts(week_id), writers, kind, request.url_root))
+    resp.headers["Content-Type"] = "text/plain; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/contrib/day/<int:draft_id>/claim", methods=["POST"])

@@ -35,7 +35,7 @@
         <a class="week-card-main" href="{{ url_for('contrib_week', week_id=w.id) }}">
           <span>Week of {{ w.start_date }}</span>
           <strong>{{ w.approved_count }}/{{ w.days | length }} approved</strong>
-          <small>{% if w.submitted_count %}{{ w.submitted_count }} waiting for review{% elif w.in_progress_count %}{{ w.in_progress_count }} in progress{% else %}Ready to publish{% endif %}</small>
+          <small>{% if w.unclaimed_count and not w.published_slug %}<b style="color:#b3261e">{{ w.unclaimed_count }} day{% if w.unclaimed_count != 1 %}s{% endif %} with no writer</b> · {% endif %}{% if w.submitted_count %}{{ w.submitted_count }} waiting for review{% elif w.in_progress_count %}{{ w.in_progress_count }} in progress{% else %}Ready to publish{% endif %}</small>
         </a>
         <div class="week-progress" aria-label="{{ w.approved_count }} of {{ w.days | length }} days approved"><i style="width:{{ (w.approved_count * 100 / w.days|length)|round }}%"></i></div>
         <div class="week-card-actions">

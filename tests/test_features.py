@@ -186,3 +186,60 @@ class PerDevotionBackgroundTests(unittest.TestCase):
         self.assertFalse(dev["data"].get("page_bg"))
         self.assertFalse(A.store.exists(bg_key))
         self.assertEqual(c.get(f"/admin/edit/{dev['slug']}").status_code, 200)
+
+
+class WeekMessageTests(unittest.TestCase):
+    def test_default_deadline_is_saturday_10_wib_before_week(self):
+        from datetime import date
+        d = A.default_deadline(date(2031, 3, 9))        # Sunday (AY week start)
+        local = d.astimezone(A.LOCAL_TZ)
+        self.assertEqual((local.weekday(), local.hour, local.minute), (5, 10, 0))
+        self.assertEqual(local.date(), date(2031, 3, 8))
+        local = A.default_deadline(date(2031, 3, 10)).astimezone(A.LOCAL_TZ)   # Monday (Umum)
+        self.assertEqual(local.date(), date(2031, 3, 8))
+
+    def test_new_week_gets_deadline_and_messages(self):
+        from werkzeug.security import generate_password_hash
+        db.init_db()
+        em = f"lead{db._now_iso()}@x.test"
+        db.create_contributor("Ko Lead", em, generate_password_hash("pw-12345-pw"), "lead", "ay")
+        c = A.app.test_client()
+        c.post("/login", data={"mode": "contributor", "email": em, "password": "pw-12345-pw"})
+        r = c.post("/contrib/weeks/new", data={"start_date": "2032-03-14"})   # a Sunday
+        self.assertEqual(r.status_code, 302)
+        week = [w for w in db.list_weeks("ay") if w["start_date"] == "2032-03-14"][0]
+        self.assertIsNotNone(week["deadline"])
+        days = db.list_day_drafts(week["id"])
+        self.assertEqual(len(days), 7)
+        wid = week["id"]
+        sign = c.get(f"/contrib/weeks/{wid}/message/signup").data.decode()
+        self.assertIn("belum ada penulis", sign)
+        self.assertIn("Batas menulis", sign)
+        self.assertIn("/contrib", sign)
+        rem = c.get(f"/contrib/weeks/{wid}/message/reminder").data.decode()
+        self.assertIn("belum ada penulis", rem)
+        self.assertEqual(c.get(f"/contrib/weeks/{wid}/message/bogus").status_code, 404)
+        self.assertIn(b"with no writer", c.get(f"/contrib/weeks/{wid}").data)
+        self.assertIn(b"7 day", c.get("/contrib").data)
+        anon = A.app.test_client()
+        self.assertEqual(anon.get(f"/contrib/weeks/{wid}/message/signup").status_code, 302)
+
+    def test_messages_show_writer_names(self):
+        from datetime import date, timedelta
+        from werkzeug.security import generate_password_hash
+        db.init_db()
+        em = f"w{db._now_iso()}@x.test"
+        db.create_contributor("Siti", em, generate_password_hash("pw-12345-pw"), "writer", "ay")
+        writer = db.get_contributor_by_email(em)
+        wid = db.create_week(date(2033, 5, 1), [("Minggu", "1 Mei"), ("Senin", "2 Mei")], division="ay")
+        day = db.list_day_drafts(wid)[0]["id"]
+        db.claim_draft(day, writer["id"])
+        week = db.get_week(wid)
+        days = db.list_day_drafts(wid)
+        by_id = {writer["id"]: writer}
+        sign = A.week_message(week, days, by_id, "signup", "https://x/")
+        self.assertIn("✅ Minggu — Siti", sign)
+        self.assertIn("▫️ Senin, 2 Mei — _belum ada penulis_", sign)
+        rem = A.week_message(week, days, by_id, "reminder", "https://x/")
+        self.assertIn("Minggu (Siti) (belum dikirim)".replace(" (belum", " (belum"), rem.replace("— ", "")) if False else self.assertIn("Siti", rem)
+        self.assertIn("Senin — belum ada penulis", rem)

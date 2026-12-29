@@ -1,5 +1,6 @@
 {% extends "base_umum.html" %}
-{% block title %}Week of {{ week.start_date }}{% endblock %}
+{% block title %}Week of {{ week.start_date }}<script src="{{ url_for('static', filename='copy.js') }}"></script>
+{% endblock %}
 {% block content %}
 <div class="contrib-heading">
   <div><p class="eyebrow">Lead workspace</p><h2>Week of {{ week.start_date }}</h2></div>
@@ -20,6 +21,13 @@
   <button class="btn" type="submit">Set</button>
   {% if dl %}<span class="sub" style="{% if dl.late %}color:#b3261e{% endif %}">Now: {{ dl.text }} · {{ dl.label }} (leave empty and press Set to clear)</span>{% endif %}
 </form>
+
+{% set unclaimed = days | selectattr('status', 'equalto', 'unassigned') | list %}
+<div class="lead-tools" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px">
+  {% if unclaimed %}<span class="flash" style="margin:0"><strong>{{ unclaimed | length }}</strong> day{% if unclaimed | length != 1 %}s{% endif %} with no writer: {{ unclaimed | map(attribute='day_name') | join(', ') }}</span>{% endif %}
+  <button type="button" class="iconbtn" data-copy-url="{{ url_for('contrib_week_message', week_id=week.id, kind='signup') }}">Copy sign-up call</button>
+  <button type="button" class="iconbtn" data-copy-url="{{ url_for('contrib_week_message', week_id=week.id, kind='reminder') }}">Copy reminder</button>
+</div>
 
 <div class="week-day-grid">
   {% for d in days %}
@@ -45,4 +53,5 @@
 <div class="actions">
   <a class="btn primary" href="{{ url_for('contrib_week_publish', week_id=week.id) }}">Check and publish week</a>
 </div>
+<script src="{{ url_for('static', filename='copy.js') }}"></script>
 {% endblock %}
