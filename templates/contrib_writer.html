@@ -6,6 +6,24 @@
   <a class="iconbtn" href="{{ url_for('contrib_logout') }}">Log out</a>
 </div>
 
+
+{% if open_days %}
+<section class="contrib-section">
+  <div class="section-title"><div><p class="eyebrow">Sign up</p><h3>Open days</h3></div><span>{{ open_days | length }} open</span></div>
+  <div class="day-card-grid">
+    {% for d in open_days %}
+    <form method="post" action="{{ url_for('contrib_day_claim', draft_id=d.id) }}" class="day-card status-unassigned">
+      <span class="day-card-date">{{ d.day_name }} · {{ d.date_str }}</span>
+      <strong>Week of {{ d.week_start }}</strong>
+      {% set dl = deadline_info({'deadline': d.week_deadline}) %}
+      {% if dl %}<small class="day-card-note">Due {{ dl.text }} · {{ dl.label }}</small>{% endif %}
+      <button class="btn primary" type="submit">I'll write this day</button>
+    </form>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {% if not days %}
   <div class="empty-state"><strong>No days assigned yet.</strong><br>Your lead will assign a day here when it is ready for you.</div>
 {% else %}
@@ -26,10 +44,15 @@
         <span class="day-card-date">{{ d.day_name }} · {{ d.date_str }}</span>
         <strong>{{ d.theme or 'Untitled devotion' }}</strong>
         <span class="statuspill {{ d.status }}">{{ d.status.replace('_', ' ') }}</span>
+        {% set dl = deadline_info({'deadline': d.week_deadline}) if d.week_deadline else None %}
+        {% if dl and d.status in ('draft', 'changes_requested') %}<small class="day-card-note" style="{% if dl.late %}color:#b3261e{% endif %}">Due {{ dl.text }} · {{ dl.label }}</small>{% endif %}
         {% if d.status == 'changes_requested' %}<small class="day-card-note">Feedback is ready to review</small>{% endif %}
       </a>
       {% endfor %}
     </div>
+    {% for d in week_days if d.status == 'draft' %}
+    <form method="post" action="{{ url_for('contrib_day_release', draft_id=d.id) }}" style="display:inline" onsubmit="return confirm('Release {{ d.day_name }} so someone else can write it?')"><button class="iconbtn" type="submit">Release {{ d.day_name }}</button></form>
+    {% endfor %}
   </section>
   {% endfor %}
 {% endif %}

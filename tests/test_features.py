@@ -34,3 +34,61 @@ class AnnouncementTests(unittest.TestCase):
         self.assertEqual(c.get("/admin/announce/nope").status_code, 404)
         c.post("/login", data={"mode": "super", "password": "test-admin-pw-123"})
         self.assertEqual(c.get("/admin/announce/nope").status_code, 404)
+
+
+class SignupTests(unittest.TestCase):
+    _n = 0
+
+    def setUp(self):
+        from datetime import date, timedelta
+        SignupTests._n += 1
+        from werkzeug.security import generate_password_hash
+        db.init_db()
+        n = db._now_iso()
+        self.email_a, self.email_b = f"a{n}@x.test", f"b{n}@x.test"
+        for em in (self.email_a, self.email_b):
+            db.create_contributor("W " + em[:2], em, generate_password_hash("pw-12345-pw"), "writer", "ay")
+        db.create_contributor("Lead", f"l{n}@x.test", generate_password_hash("pw-12345-pw"), "lead", "ay")
+        self.lead_email = f"l{n}@x.test"
+        self.week_id = db.create_week(date(2031, 1, 6) + timedelta(days=7 * SignupTests._n), [("Senin", "6 Jan"), ("Selasa", "7 Jan")], division="ay")
+
+    def login(self, email):
+        c = A.app.test_client()
+        r = c.post("/login", data={"mode": "contributor", "email": email, "password": "pw-12345-pw"})
+        self.assertIn(r.status_code, (200, 302))
+        return c
+
+    def test_claim_is_exclusive_and_release_works(self):
+        a, b = db.get_contributor_by_email(self.email_a), db.get_contributor_by_email(self.email_b)
+        day = db.list_day_drafts(self.week_id)[0]["id"]
+        self.assertTrue(db.claim_draft(day, a["id"]))
+        self.assertFalse(db.claim_draft(day, b["id"]))          # already taken
+        self.assertFalse(db.release_draft(day, b["id"]))         # not b's
+        self.assertTrue(db.release_draft(day, a["id"]))
+        self.assertTrue(db.claim_draft(day, b["id"]))
+        self.assertNotIn(day, [d["id"] for d in db.list_open_days("ay")])
+
+    def test_web_signup_flow(self):
+        c = self.login(self.email_a)
+        day = db.list_day_drafts(self.week_id)[0]["id"]
+        self.assertIn(b"write this day", c.get("/contrib").data)
+        r = c.post(f"/contrib/day/{day}/claim")
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(db.get_day_draft(day)["status"], "draft")
+        c2 = self.login(self.email_b)
+        c2.post(f"/contrib/day/{day}/claim")                      # loses the race
+        self.assertEqual(db.get_day_draft(day)["assigned_to"], db.get_contributor_by_email(self.email_a)["id"])
+        c.post(f"/contrib/day/{day}/release")
+        self.assertEqual(db.get_day_draft(day)["status"], "unassigned")
+
+    def test_deadline(self):
+        lead = self.login(self.lead_email)
+        r = lead.post(f"/contrib/weeks/{self.week_id}/deadline", data={"deadline": "2031-01-04T10:00"})
+        self.assertEqual(r.status_code, 302)
+        week = db.get_week(self.week_id)
+        self.assertEqual(week["deadline"][:16], "2031-01-04T03:00")  # 10:00 WIB = 03:00 UTC
+        info = A.deadline_info(week)
+        self.assertIn("10:00 WIB", info["text"])
+        self.assertFalse(info["late"])
+        self.assertTrue(A.deadline_info({"deadline": "2000-01-01T00:00:00+00:00"})["late"])
+        self.assertIn(b"left", lead.get(f"/contrib/weeks/{self.week_id}").data)

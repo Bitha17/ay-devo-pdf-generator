@@ -12,6 +12,14 @@
   <p class="sub contrib-intro">Open any day to read, edit, or review it. Use the writer selector only to change ownership.</p>
 {% endif %}
 
+{% set dl = deadline_info(week) %}
+<form method="post" action="{{ url_for('contrib_week_deadline', week_id=week.id) }}" class="day-owner" style="display:flex;gap:8px;align-items:center;margin:0 0 12px">
+  <label for="deadline">Writing deadline (WIB)</label>
+  <input id="deadline" type="datetime-local" name="deadline">
+  <button class="btn" type="submit">Set</button>
+  {% if dl %}<span class="sub" style="{% if dl.late %}color:#b3261e{% endif %}">Now: {{ dl.text }} · {{ dl.label }} (leave empty and press Set to clear)</span>{% endif %}
+</form>
+
 <div class="week-day-grid">
   {% for d in days %}
   <article class="week-day-card status-{{ d.status }}">

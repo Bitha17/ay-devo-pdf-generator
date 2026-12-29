@@ -91,6 +91,8 @@ def init_db():
             )
             """
         )
+        # Weeks gained an optional writing deadline (UTC ISO).
+        # (checked after the table is (re)created below)
         # Migrate a pre-AY-support DB: it has UNIQUE(start_date) alone (no
         # division column), which would collide once AY and Umum can both
         # have a week starting the same Monday. SQLite can't drop a
@@ -161,6 +163,8 @@ def init_db():
         # Visit analytics deliberately retain no raw IP addresses or query
         # strings.  The fingerprint is a random id, and the
         # salted visitor token allows approximate unique-visitor counts.
+        if "deadline" not in [r["name"] for r in conn.execute("PRAGMA table_info(umum_weeks)")]:
+            conn.execute("ALTER TABLE umum_weeks ADD COLUMN deadline TEXT")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS access_events (
@@ -479,7 +483,7 @@ def list_assigned_drafts(contributor_id):
     with _connect() as conn:
         rows = conn.execute(
             """
-            SELECT day_drafts.*, umum_weeks.start_date AS week_start
+            SELECT day_drafts.*, umum_weeks.start_date AS week_start, umum_weeks.deadline AS week_deadline
             FROM day_drafts JOIN umum_weeks ON umum_weeks.id = day_drafts.week_id
             WHERE assigned_to = ?
             ORDER BY umum_weeks.start_date DESC, day_index
@@ -496,6 +500,50 @@ def assign_draft(draft_id, contributor_id):
             "CASE WHEN status = 'unassigned' THEN 'draft' ELSE status END WHERE id = ?",
             (contributor_id or None, draft_id),
         )
+
+
+def set_week_deadline(week_id, deadline_utc_iso):
+    with _connect() as conn:
+        conn.execute("UPDATE umum_weeks SET deadline = ? WHERE id = ?", (deadline_utc_iso or None, week_id))
+
+
+def claim_draft(draft_id, contributor_id):
+    """Self sign-up. Atomic: only succeeds while the day is still unassigned."""
+    with _connect() as conn:
+        cur = conn.execute(
+            "UPDATE day_drafts SET assigned_to = ?, status = 'draft' "
+            "WHERE id = ? AND assigned_to IS NULL AND status = 'unassigned'",
+            (contributor_id, draft_id),
+        )
+        return cur.rowcount == 1
+
+
+def release_draft(draft_id, contributor_id):
+    """Give a day back. Only the owner, and only while it is a plain draft
+    with no review in progress."""
+    with _connect() as conn:
+        cur = conn.execute(
+            "UPDATE day_drafts SET assigned_to = NULL, status = 'unassigned' "
+            "WHERE id = ? AND assigned_to = ? AND status = 'draft'",
+            (draft_id, contributor_id),
+        )
+        return cur.rowcount == 1
+
+
+def list_open_days(division):
+    """Unassigned days in weeks that are not published yet, soonest first."""
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT day_drafts.*, umum_weeks.start_date AS week_start, umum_weeks.deadline AS week_deadline
+            FROM day_drafts JOIN umum_weeks ON umum_weeks.id = day_drafts.week_id
+            WHERE umum_weeks.division = ? AND umum_weeks.published_slug IS NULL
+              AND day_drafts.assigned_to IS NULL AND day_drafts.status = 'unassigned'
+            ORDER BY umum_weeks.start_date, day_index
+            """,
+            (division,),
+        ).fetchall()
+    return [_hydrate_draft(dict(r)) for r in rows]
 
 
 def save_draft_content(draft_id, theme, verse, context, firman_kristus, questions, status,

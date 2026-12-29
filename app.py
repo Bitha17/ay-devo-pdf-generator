@@ -1070,6 +1070,7 @@ def contrib_dashboard():
     )
     return render_template(
         "contrib_writer.html", me=me, days=days, division=division, next_day=next_day,
+        open_days=db.list_open_days(division),
     )
 
 
@@ -1120,6 +1121,75 @@ def contrib_week(week_id):
         "contrib_week.html", week=week, days=days, writers=writers,
         contributors_by_id=contributors_by_id,
     )
+
+
+def deadline_info(week):
+    """Template helper data for a week's deadline: local text + days/hours left."""
+    iso = (week or {}).get("deadline")
+    if not iso:
+        return None
+    due = datetime.fromisoformat(iso)
+    left = due - datetime.now(timezone.utc)
+    secs = int(left.total_seconds())
+    if secs <= 0:
+        label, late = "deadline passed", True
+    else:
+        d, rem = divmod(secs, 86400)
+        h = rem // 3600
+        label, late = (f"{d}d {h}h left" if d else f"{h}h left"), False
+    return {"text": to_local(iso).strftime("%a %d %b, %H:%M") + " WIB", "label": label, "late": late}
+
+
+@app.context_processor
+def deadline_helpers():
+    return {"deadline_info": deadline_info}
+
+
+@app.route("/contrib/day/<int:draft_id>/claim", methods=["POST"])
+@require_contributor
+def contrib_day_claim(draft_id):
+    me = current_contributor()
+    draft = db.get_day_draft(draft_id)
+    week = db.get_week(draft["week_id"]) if draft else None
+    if not week or week["published_slug"] or me["role"] != "writer" or week["division"] != me["division"]:
+        abort(403)
+    if db.claim_draft(draft_id, me["id"]):
+        flash(f"You signed up for {draft['day_name']} {draft['date_str']}.")
+        return redirect(url_for("contrib_day", draft_id=draft_id))
+    flash("Someone else just took that day.")
+    return redirect(url_for("contrib_dashboard"))
+
+
+@app.route("/contrib/day/<int:draft_id>/release", methods=["POST"])
+@require_contributor
+def contrib_day_release(draft_id):
+    me = current_contributor()
+    if db.release_draft(draft_id, me["id"]):
+        flash("Day released — others can sign up for it now.")
+    else:
+        flash("This day can't be released (it was already submitted or isn't yours).")
+    return redirect(url_for("contrib_dashboard"))
+
+
+@app.route("/contrib/weeks/<int:week_id>/deadline", methods=["POST"])
+@require_lead
+def contrib_week_deadline(week_id):
+    week = db.get_week(week_id)
+    if not week:
+        abort(404)
+    if not can_manage_division(week["division"]):
+        abort(403)
+    raw = request.form.get("deadline", "").strip()
+    if not raw:
+        db.set_week_deadline(week_id, None)
+    else:
+        try:
+            local = datetime.fromisoformat(raw).replace(tzinfo=LOCAL_TZ)
+        except ValueError:
+            flash("That date isn't valid.")
+            return redirect(url_for("contrib_week", week_id=week_id))
+        db.set_week_deadline(week_id, local.astimezone(timezone.utc).isoformat())
+    return redirect(url_for("contrib_week", week_id=week_id))
 
 
 @app.route("/contrib/day/<int:draft_id>/assign", methods=["POST"])
